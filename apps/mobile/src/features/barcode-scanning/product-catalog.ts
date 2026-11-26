@@ -108,32 +108,6 @@ export function createApiProductCatalog({
   };
 }
 
-/*
-function parseProduct(value: unknown): ScannedProduct | null {
-  if (!value || typeof value !== 'object') return null;
-  const v = value as Record<string, unknown>;
-  if (
-    typeof v.id !== 'string' ||
-    typeof v.name !== 'string' ||
-    typeof v.brand !== 'string' ||
-    typeof v.barcode !== 'string' ||
-    typeof v.storeId !== 'string' ||
-    !Number.isInteger(v.price_in_cents) ||
-    (v.price_in_cents as number) < 0
-  ) {
-    return null;
-  }
-  return {
-    id: v.id,
-    name: v.name,
-    brand: v.brand,
-    barcode: v.barcode,
-    storeId: v.storeId,
-    price_in_cents: v.price_in_cents as number,
-  };
-}
-*/
-
 export function parseProduct(value: unknown): ScannedProduct | null {
   if (!value || typeof value !== 'object') return null;
 
