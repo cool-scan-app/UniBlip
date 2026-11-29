@@ -5,10 +5,10 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 
-import { calculateCartSubtotal } from '@/features/cart/cart-summary';
-import { formatPrice } from '@/features/barcode-scanning/components/scan-feedback';
 import { useCart, type CartItem } from '@/features/cart/cart-gateway';
+import { calculateCartSummary } from '@/features/cart/cart-summary';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
+import { formatPrice } from '@/utils/money';
 
 
 
@@ -21,21 +21,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
 
     const storeId = hasStore ? activeStore.id : null;
     const isConfirmingClear = storeId !== null && confirmClearStoreId === storeId;
-/*
-    const subtotals = new Map<string, number>();
-    let hasUnpricedItems = false;
-
-    for (const { product, quantity } of items) {
-    if (product.price === null) {
-        hasUnpricedItems = true;
-        continue;
-    }
-
-    const { amount, currency } = product.price;
-    subtotals.set(currency, (subtotals.get(currency) ?? 0) + amount * quantity);
-    }
-*/
-    const { subtotals, hasUnpricedItems } = calculateCartSubtotal(items);
+    const { subtotalInCents, hasUnpricedItems } = calculateCartSummary(items);
 
   return (
     <FlatList
@@ -49,6 +35,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
         <View style={styles.row}>
             <View style={styles.product}>
             <Text style={styles.productName}>{product.name}</Text>
+            {product.brand ? <Text style={styles.caption}>{product.brand}</Text> : null}
             <Text style={styles.caption}>Barcode {product.barcode}</Text>
 
             <View style={styles.cartActions}>
@@ -84,9 +71,17 @@ function CartProductList({ items }: { items: CartItem[] }) {
             </View>
             </View>
 
-            <Text style={styles.price}>
-            {formatPrice(product.price) ?? 'Price unavailable'}
-            </Text>
+            <View style={styles.priceColumn}>
+              <Text style={styles.price}>
+                {formatPrice(product.price_in_cents === null ? null : product.price_in_cents * quantity) ??
+                  'Price unavailable'}
+              </Text>
+              {product.price_in_cents !== null && quantity > 1 ? (
+                <Text style={styles.caption}>
+                  {quantity} × {formatPrice(product.price_in_cents)}
+                </Text>
+              ) : null}
+            </View>
         </View>
         )}
         ListFooterComponent={
@@ -96,16 +91,12 @@ function CartProductList({ items }: { items: CartItem[] }) {
                 {itemCount} {itemCount === 1 ? 'item' : 'items'}
             </Text>
 
-            {subtotals.length === 0 ? (
-                <Text style={styles.caption}>Subtotal unavailable</Text>
-              ) : (
-                subtotals.map((subtotal) => (
-                  <Text key={subtotal.currency} style={styles.productName}>
-                    {hasUnpricedItems ? 'Priced items subtotal' : 'Subtotal'}{' '}
-                    {formatPrice(subtotal)}
-                  </Text>
-                ))
-              )}
+            <Text style={styles.productName}>
+                {hasUnpricedItems ? 'Priced items subtotal' : 'Subtotal'} {formatPrice(subtotalInCents)}
+            </Text>
+            {hasUnpricedItems ? (
+                <Text style={styles.caption}>Some items have no price, so they aren't included.</Text>
+            ) : null}
 
             {isConfirmingClear ? (
                 <>
@@ -294,8 +285,12 @@ const styles = StyleSheet.create({
         fontSize: 16,
         textAlign: 'center',
     },
-    price: {
+    priceColumn: {
         maxWidth: '40%',
+        alignItems: 'flex-end',
+        gap: 2,
+    },
+    price: {
         color: '#111827',
         fontSize: 16,
         fontWeight: '700',

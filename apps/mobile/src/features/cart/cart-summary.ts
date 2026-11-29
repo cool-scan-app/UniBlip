@@ -1,59 +1,31 @@
-import type { Money } from '@/features/barcode-scanning/product-catalog';
-
 import type { CartItem } from './cart-gateway';
 
-type CurrencySubtotal = {
-  formatter: Intl.NumberFormat;
-  unitsPerMajor: number;
-  totalMinorUnits: number;
+export type CartSummary = {
+  /** Total units in the cart. */
+  itemCount: number;
+  /** Sum of price × quantity for every priced item, in euro cents (exact integer maths). */
+  subtotalInCents: number;
+  /** True when at least one item has no price, so the subtotal is incomplete. */
+  hasUnpricedItems: boolean;
 };
 
-export function calculateCartSubtotal(items: readonly CartItem[]): {
-  subtotals: Money[];
-  hasUnpricedItems: boolean;
-} {
-  const byCurrency = new Map<string, CurrencySubtotal>();
+/**
+ * Cart totals (#31). This is also what Checkout will read later.
+ * Prices are whole cents, so adding them up is exact (no 0.1 + 0.2 problems).
+ */
+export function calculateCartSummary(items: readonly CartItem[]): CartSummary {
+  let itemCount = 0;
+  let subtotalInCents = 0;
   let hasUnpricedItems = false;
 
   for (const { product, quantity } of items) {
-    if (product.price === null) {
+    itemCount += quantity;
+    if (product.price_in_cents === null) {
       hasUnpricedItems = true;
-      continue;
+    } else {
+      subtotalInCents += product.price_in_cents * quantity;
     }
-
-    const { amount, currency } = product.price;
-    let subtotal = byCurrency.get(currency);
-
-    if (!subtotal) {
-      const fractionDigits =
-        new Intl.NumberFormat('en-US', {
-          style: 'currency',
-          currency,
-        }).resolvedOptions().maximumFractionDigits ?? 2;
-
-      subtotal = {
-        formatter: new Intl.NumberFormat('en-US', {
-          useGrouping: false,
-          minimumFractionDigits: fractionDigits,
-          maximumFractionDigits: fractionDigits,
-        }),
-        unitsPerMajor: 10 ** fractionDigits,
-        totalMinorUnits: 0,
-      };
-
-      byCurrency.set(currency, subtotal);
-    }
-
-    // Round the unit price the same way it is displayed, then multiply.
-    const unitPriceMinor = Number(subtotal.formatter.format(amount).replace('.', ''));
-    subtotal.totalMinorUnits += unitPriceMinor * quantity;
   }
 
-  return {
-    subtotals: Array.from(byCurrency, ([currency, subtotal]) => ({
-      amount: subtotal.totalMinorUnits / subtotal.unitsPerMajor,
-      currency,
-    })),
-    hasUnpricedItems,
-  };
+  return { itemCount, subtotalInCents, hasUnpricedItems };
 }

@@ -40,8 +40,85 @@ async function setup({
       clock += ms;
     },
     scan: (type: string, data: string) => act(() => hook.result.current.onBarcodeScanned?.({ type, data })),
+    /** One live camera frame that decoded a barcode. */
+    frame: (type: string, data: string) => act(() => hook.result.current.onCameraBarcodeScanned({ type, data })),
   };
 }
+
+describe('useBarcodeScanner camera frames', () => {
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+  afterEach(() => {
+    jest.useRealTimers();
+  });
+
+  it('ignores a single "ghost" read and acts once the code is read twice', async () => {
+    const t = await setup();
+    await t.frame('ean13', MILK);
+    expect(t.catalog.lookup).not.toHaveBeenCalled();
+    expect(t.result.current.state.status).toBe('scanning');
+
+    t.advanceClock(100);
+    await t.frame('ean13', MILK);
+    expect(t.catalog.lookup).toHaveBeenCalledTimes(1);
+    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not confirm reads that are too far apart or of different codes', async () => {
+    const t = await setup();
+    await t.frame('ean13', MILK);
+    t.advanceClock(1500);
+    await t.frame('ean13', MILK); // first read expired, this starts a new count
+    await t.frame('ean13', '4006381333931'); // a different code resets the count
+    expect(t.catalog.lookup).not.toHaveBeenCalled();
+  });
+
+  it('silently drops misreads (wrong check digit) instead of showing an error', async () => {
+    const t = await setup();
+    for (let i = 0; i < 10; i++) {
+      t.advanceClock(50);
+      await t.frame('ean13', '4006381333932');
+    }
+    expect(t.result.current.state.status).toBe('scanning');
+    expect(t.catalog.lookup).not.toHaveBeenCalled();
+  });
+
+  it('keeps the same camera handler across renders so the camera is not reconfigured', async () => {
+    const t = await setup();
+    const handler = t.result.current.onCameraBarcodeScanned;
+    await t.frame('ean13', MILK);
+    await t.frame('ean13', MILK);
+    expect(t.result.current.state.status).toBe('added');
+    expect(t.result.current.onCameraBarcodeScanned).toBe(handler);
+  });
+
+  it('never re-adds a product that stays in view, even across auto-resume', async () => {
+    const t = await setup();
+    // Holding the phone over the milk for 10 seconds at ~10 frames per second.
+    for (let elapsed = 0; elapsed < 10_000; elapsed += 100) {
+      t.advanceClock(100);
+      await t.frame('ean13', MILK);
+      await act(async () => {
+        jest.advanceTimersByTime(100);
+      });
+    }
+    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+  });
+
+  it('can add the same product again after it left the view', async () => {
+    const t = await setup();
+    await t.frame('ean13', MILK);
+    await t.frame('ean13', MILK);
+    await act(async () => {
+      jest.advanceTimersByTime(1500); // auto-resume after "Added"
+    });
+    t.advanceClock(5000); // camera pointed elsewhere for 5 s
+    await t.frame('ean13', MILK);
+    await t.frame('ean13', MILK);
+    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(2);
+  });
+});
 
 describe('useBarcodeScanner', () => {
   beforeEach(() => {

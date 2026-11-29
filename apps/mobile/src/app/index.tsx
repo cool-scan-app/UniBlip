@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { useCart } from '@/features/cart/cart-gateway';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
 
 const STORE_HINT = 'Choose a store before scanning, so we can find products in the right catalog.';
@@ -28,7 +29,7 @@ const navigationItems: { label: string; icon: IconName; current?: boolean }[] = 
   { label: 'Settings', icon: { ios: 'gearshape', android: 'settings', web: 'settings' } },
 ];
 
-function HomeNavigation({ onScan }: { onScan: () => void }) {
+function HomeNavigation({ onScan, cartCount }: { onScan: () => void; cartCount: number }) {
   return (
     <View style={styles.navigation} accessibilityLabel="Home navigation">
       {navigationItems.map(({ label, icon, current }) => {
@@ -62,8 +63,14 @@ function HomeNavigation({ onScan }: { onScan: () => void }) {
               onPress={() => router.navigate('/cart')}
               accessibilityRole="button"
               accessibilityLabel="Open cart"
+              accessibilityValue={{ text: `${cartCount} ${cartCount === 1 ? 'item' : 'items'}` }}
               style={styles.navigationItem}>
               {content}
+              {cartCount > 0 ? (
+                <View style={styles.badge} testID="cart-badge">
+                  <Text style={styles.badgeText}>{cartCount > 99 ? '99+' : cartCount}</Text>
+                </View>
+              ) : null}
             </Pressable>
           );
         }
@@ -90,6 +97,7 @@ function HomeNavigation({ onScan }: { onScan: () => void }) {
 
 export default function HomeScreen() {
   const { activeStore } = useActiveStore();
+  const { itemCount } = useCart();
   const [showStoreHint, setShowStoreHint] = useState(false);
   const hasStore = isValidStore(activeStore);
 
@@ -131,9 +139,8 @@ export default function HomeScreen() {
             style={styles.storeSelector}
             accessible
             accessibilityRole="button"
-            accessibilityLabel={hasStore ? `Current store: ${activeStore.name}` : 'Choose a store, coming soon'}
-            accessibilityState={{ disabled: true }}
-            aria-disabled
+            accessibilityLabel={hasStore ? `Current store: ${activeStore.name}. Change store` : 'Choose a store'}
+            testID="store-selector"
             onPress={openStorePicker}>
             <View style={styles.storeSelectorBackground}>
               <Text style={styles.storeText} numberOfLines={1}>{hasStore ? activeStore.name : 'Choose a store...'}</Text>
@@ -147,12 +154,19 @@ export default function HomeScreen() {
         </View>
         <View style={styles.content} />
         {showStoreHint && !hasStore ? (
-          <View style={styles.storeHint} accessibilityLiveRegion="polite" testID="store-required-hint">
+          <Pressable
+            style={styles.storeHint}
+            accessibilityLiveRegion="polite"
+            accessibilityRole="button"
+            accessibilityLabel={`${STORE_HINT} Choose a store`}
+            testID="store-required-hint"
+            onPress={openStorePicker}>
             <SymbolView name={{ ios: 'storefront', android: 'storefront', web: 'storefront' }} size={22} tintColor={colors.text} />
             <Text style={styles.storeHintText}>{STORE_HINT}</Text>
-          </View>
+            <Text style={styles.storeHintAction}>Choose</Text>
+          </Pressable>
         ) : null}
-        <HomeNavigation onScan={openScanner} />
+        <HomeNavigation onScan={openScanner} cartCount={itemCount} />
       </View>
     </SafeAreaView>
   );
@@ -269,6 +283,28 @@ const styles = StyleSheet.create({
     flex: 1,
     color: colors.text,
     fontSize: 14,
+  },
+  storeHintAction: {
+    color: colors.text,
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  badge: {
+    position: 'absolute',
+    top: 2,
+    right: '22%',
+    minWidth: 20,
+    height: 20,
+    paddingHorizontal: 5,
+    borderRadius: 10,
+    backgroundColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    color: colors.surface,
+    fontSize: 11,
+    fontWeight: '700',
   },
   navigationLabel: {
     color: colors.text,

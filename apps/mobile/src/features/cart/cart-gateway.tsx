@@ -1,15 +1,21 @@
 /**
- * Scanner -> Shopping Cart handoff (issue #25).
+ * Shopping cart state (#28-#31) and the scanner -> cart handoff (#25).
  *
- * TEMPORARY placeholder for the Shopping Cart feature (#6, #28-#31).
- * The scanner only calls `CartGateway.addScannedProduct`. The in-memory
- * implementation below exists so the scan flow can be used end to end today.
- * When #28 lands, replace the value given to <CartProvider> with the real cart;
- * quantity rules, store scoping (#30) and totals (#31) belong there, not here.
+ * Rules (#30):
+ *  - Every item belongs to the store it was scanned in. Each store has its own
+ *    cart; switching stores shows that store's cart, and switching back
+ *    restores the previous one. Products from different stores are never mixed.
+ *  - Scanning a product that is already in the cart adds 1 to its quantity.
+ *  - Quantities are whole numbers ≥ 1; "−" stops at 1, "Remove" deletes the row.
+ *
+ * The cart lives in memory for the app session. A server-side cart
+ * (`cart-server-endpoints` branch) can replace the internals later; the scanner
+ * only uses `gateway.addScannedProduct`, the cart screen only uses `useCart()`.
  */
-import { createContext, use, useMemo, useState, useRef, useLayoutEffect, type ReactNode } from 'react';
+import { createContext, use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+
+import { parseProduct, type ScannedProduct } from '@/features/barcode-scanning/product-catalog';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
-import { parseProduct, type ScannedProduct,} from '@/features/barcode-scanning/product-catalog';
 
 export interface CartGateway {
   /** Adds one unit of a validated product. Rejects if the cart refused it. */

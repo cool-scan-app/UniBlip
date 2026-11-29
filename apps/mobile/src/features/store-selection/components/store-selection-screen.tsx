@@ -1,238 +1,225 @@
-import StoreCard from '@/features/store-selection/components/store';
-import { Store, useActiveStore } from '@/features/store-selection/active-store';
-import { useEffect, useState } from 'react';
-import { Text, View, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import { SafeAreaView } from 'react-native-safe-area-context';
+/**
+ * Store selection screen (#16): loads stores from the backend, shows loading,
+ * empty and error states, and makes the chosen store the active store (#15).
+ */
 import { Image } from 'expo-image';
-import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { router } from 'expo-router';
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { getApiBaseUrl } from '@/config/integration';
+import { useActiveStore, type Store } from '@/features/store-selection/active-store';
+import StoreCard from '@/features/store-selection/components/store';
+import { fetchStores, StoreListError } from '@/features/store-selection/store-api';
 
 const colors = {
   background: '#F5F7FA',
   surface: '#FFFFFF',
-  placeholder: '#DFE8F2',
   text: '#203D5D',
+  mutedText: '#4A6380',
 };
 
-type IconName = SymbolViewProps['name'];
+type LoadState =
+  | { status: 'loading' }
+  | { status: 'loaded'; stores: Store[] }
+  | { status: 'error'; message: string };
 
-export function StoreSelectionScreen() {
-  const [stores, setStores] = useState<Store[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const { setActiveStore } = useActiveStore();
+type Props = {
+  /** Injected for tests. */
+  loadStores?: (signal: AbortSignal) => Promise<Store[]>;
+};
 
-  const router = useRouter();
+const defaultLoadStores = (signal: AbortSignal) => fetchStores({ baseUrl: getApiBaseUrl(), signal });
+
+export function StoreSelectionScreen({ loadStores = defaultLoadStores }: Props) {
+  const { activeStore, setActiveStore } = useActiveStore();
+  const [state, setState] = useState<LoadState>({ status: 'loading' });
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setState({ status: 'loading' });
+    loadStores(controller.signal)
+      .then((stores) => {
+        if (!controller.signal.aborted) setState({ status: 'loaded', stores });
+      })
+      .catch((error: unknown) => {
+        if (controller.signal.aborted) return;
+        const message = error instanceof StoreListError ? error.message : "Couldn't load stores.";
+        setState({ status: 'error', message });
+      });
+    return () => controller.abort();
+  }, [loadStores, attempt]);
+
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace('/');
+  };
 
   const pickStore = (store: Store) => {
     setActiveStore(store);
-    router.push('/');
+    goBack();
   };
 
-  useEffect(() => {
-    const getStoresFromApi = async () => {
-      try {
-        const response = await fetch(`${process.env.EXPO_PUBLIC_API_URL}/stores`);
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const data: Store[] = await response.json();
-        setStores(data);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : 'Unknown error');
-      } finally {
-        setLoading(false);
-      }
-    };
-    getStoresFromApi();
-  }, []);
-
-  if (loading) return <Text>Loading...</Text>;
-  if (error) return <Text>Failed to load stores: {error}</Text>;
-
   return (
-    <SafeAreaView style={styles.safeArea } edges={['top', 'left', 'right', 'bottom']}>
-        <View style={styles.page}>
-            <View style={styles.watermarkContainer} pointerEvents="none" aria-hidden>
-            <Image
-                source={require('@/assets/images/uniblip-loading-logo.svg')}
-                style={styles.watermark}
-                contentFit="contain"
-            />
-            </View>
-            <View style={styles.header}>
-            <Image
-                source={require('@/assets/images/uniblip-small-logo.svg')}
-                style={styles.logo}
-                contentFit="contain"
-                accessible
-                accessibilityLabel="UniBlip"
-            />
-            </View>
-            <View style={styles.topBar}>
-                <View style={styles.side}>
-                    <SymbolView
-                    name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }}
-                    size={28}
-                    accessibilityLabel="Back"
-                    tintColor={colors.text}
-                    onClick={() => router.back()}
-                    />
-                </View>
-                <Text style={styles.heading}>Stores</Text>
-                <View style={styles.side} />
-            </View>
-            <StoreList stores={stores} pickStore={pickStore} />
-            
+    <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
+      <View style={styles.page}>
+        <View style={styles.watermarkContainer} pointerEvents="none" aria-hidden>
+          <Image source={require('../../../../assets/images/uniblip-loading-logo.svg')} style={styles.watermark} contentFit="contain" />
         </View>
+
+        <View style={styles.topBar}>
+          <Pressable onPress={goBack} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} style={styles.backButton}>
+            <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={28} tintColor={colors.text} />
+          </Pressable>
+          <Text style={styles.heading} accessibilityRole="header">
+            Choose a store
+          </Text>
+          <Image
+            source={require('../../../../assets/images/uniblip-small-logo.svg')}
+            style={styles.logo}
+            contentFit="contain"
+            accessible
+            accessibilityLabel="UniBlip"
+          />
+        </View>
+
+        {state.status === 'loading' ? (
+          <View style={styles.center} accessibilityLiveRegion="polite">
+            <ActivityIndicator color={colors.text} size="large" />
+            <Text style={styles.message}>Loading stores…</Text>
+          </View>
+        ) : state.status === 'error' ? (
+          <View style={styles.center} accessibilityLiveRegion="polite">
+            <Text style={styles.title}>Couldn&apos;t load stores</Text>
+            <Text style={styles.message}>{state.message}</Text>
+            <PrimaryButton label="Try again" onPress={() => setAttempt((n) => n + 1)} />
+          </View>
+        ) : (
+          <FlatList
+            data={state.stores}
+            keyExtractor={(store) => store.id}
+            contentContainerStyle={[styles.list, state.stores.length === 0 && styles.emptyList]}
+            ListHeaderComponent={
+              state.stores.length > 0 ? (
+                <Text style={styles.message}>Pick the store you are shopping in. Products and prices come from that store.</Text>
+              ) : undefined
+            }
+            renderItem={({ item }) => (
+              <StoreCard store={item} selected={item.id === activeStore?.id} onPress={() => pickStore(item)} />
+            )}
+            ListEmptyComponent={
+              <View style={styles.center}>
+                <Text style={styles.title}>No stores available yet</Text>
+                <Text style={styles.message}>There are no stores to shop in right now. Check again later.</Text>
+                <PrimaryButton label="Refresh" onPress={() => setAttempt((n) => n + 1)} />
+              </View>
+            }
+          />
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 
-function StoreList({ stores, pickStore }: { stores: Store[]; pickStore: (store: Store) => void }) {
+function PrimaryButton({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <View style={styles.page}>
-      {stores.map((s) => (
-        <StoreCard key={s.id} store={s} onPress={() => pickStore(s)} />
-      ))}
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [styles.primaryButton, pressed && { opacity: 0.7 }]}>
+      <Text style={styles.primaryButtonText}>{label}</Text>
+    </Pressable>
   );
-  
 }
 
 const styles = StyleSheet.create({
-    safeArea: {
-      flex: 1,
-      backgroundColor: colors.background,
-    },
-    page: {
-      flex: 1,
-      width: '100%',
-      maxWidth: 600,
-      alignSelf: 'center',
-    },
-    content: {
-      flex: 1,
-    },
-    watermarkContainer: {
-      ...StyleSheet.absoluteFill,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    watermark: {
-      width: '55%',
-      maxWidth: 221,
-      aspectRatio: 1783 / 1756,
-      opacity: 0.025,
-    },
-    header: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 12,
-      paddingHorizontal: 24,
-      paddingTop: 20,
-    },
-    logo: {
-      width: 46,
-      height: 46,
-    },
-    storeSelector: {
-      flex: 1,
-      minHeight: 46,
-      justifyContent: 'center',
-    },
-    storeSelectorBackground: {
-      minHeight: 46,
-      paddingHorizontal: 18,
-      borderRadius: 10,
-      backgroundColor: colors.placeholder,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 10,
-    },
-    storeText: {
-      color: colors.text,
-      fontSize: 14,
-      flexShrink: 1,
-      marginRight: 'auto',
-    },
-    storeIcon: {
-      width: 20,
-      height: 20,
-      marginLeft: 12,
-    },
-    navigation: {
-      marginHorizontal: 16,
-      marginBottom: 12,
-      minHeight: 68,
-      paddingHorizontal: 6,
-      paddingVertical: 6,
-      borderRadius: 20,
-      backgroundColor: colors.surface,
-      flexDirection: 'row',
-      alignItems: 'center',
-      justifyContent: 'space-around',
-    },
-    navigationItem: {
-      flex: 1,
-      minWidth: 48,
-      minHeight: 56,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 4,
-    },
-    currentItem: {
-      backgroundColor: '#F1F5F9',
-      borderRadius: 14,
-    },
-    scanItem: {
-      position: 'absolute',
-      top: -28,
-      width: 90,
-      height: 90,
-      borderRadius: 50,
-      backgroundColor: colors.surface,
-      alignItems: 'center',
-      justifyContent: 'center',
-      gap: 2,
-    },
-    storeHint: {
-      marginHorizontal: 16,
-      marginBottom: 40,
-      padding: 14,
-      borderRadius: 14,
-      backgroundColor: colors.placeholder,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-    },
-    storeHintText: {
-      flex: 1,
-      color: colors.text,
-      fontSize: 14,
-    },
-    navigationLabel: {
-      color: colors.text,
-      fontSize: 12,
-    },
-    topBar: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingHorizontal: 16,
-        paddingVertical: 12,
-    },
-    side: {
-        flex: 1,                    
-        alignItems: 'flex-start', 
-    },
-    icon: {
-        width: 24,
-        height: 24,
-    },
-    heading: {
-        fontSize: 24, 
-        fontWeight: 'bold', 
-        margin: 16,
-        color: colors.text,
-    },
-  });
+  safeArea: {
+    flex: 1,
+    backgroundColor: colors.background,
+  },
+  page: {
+    flex: 1,
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
+  },
+  watermarkContainer: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  watermark: {
+    width: '55%',
+    maxWidth: 221,
+    aspectRatio: 1783 / 1756,
+    opacity: 0.025,
+  },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+  },
+  backButton: {
+    width: 48,
+    height: 48,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heading: {
+    flex: 1,
+    fontSize: 24,
+    fontWeight: '700',
+    color: colors.text,
+  },
+  logo: {
+    width: 40,
+    height: 40,
+    marginRight: 8,
+  },
+  list: {
+    gap: 10,
+    paddingHorizontal: 16,
+    paddingBottom: 24,
+  },
+  emptyList: {
+    flexGrow: 1,
+    justifyContent: 'center',
+  },
+  center: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+    padding: 24,
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: colors.text,
+    textAlign: 'center',
+  },
+  message: {
+    fontSize: 15,
+    color: colors.mutedText,
+    textAlign: 'center',
+    marginBottom: 4,
+  },
+  primaryButton: {
+    minHeight: 48,
+    paddingHorizontal: 24,
+    borderRadius: 12,
+    backgroundColor: colors.text,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  primaryButtonText: {
+    color: colors.surface,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+});

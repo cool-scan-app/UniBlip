@@ -103,6 +103,10 @@ export function createDuplicateGate({ cooldownMs = 3000 }: { cooldownMs?: number
     touch(now: number) {
       if (lastKey !== null) lastSeenAt = now;
     },
+    /** The camera still sees `key` while a result is shown: keep it blocked. */
+    refresh(key: string, now: number) {
+      if (key === lastKey) lastSeenAt = now;
+    },
     reset() {
       lastKey = null;
       lastSeenAt = -Infinity;
@@ -111,3 +115,39 @@ export function createDuplicateGate({ cooldownMs = 3000 }: { cooldownMs?: number
 }
 
 export type DuplicateGate = ReturnType<typeof createDuplicateGate>;
+
+/**
+ * Filters out "ghost" reads: a camera frame can briefly decode noise, a
+ * reflection or a partly visible barcode as a valid code. A real barcode in
+ * view is decoded many times per second, so we only act once the same value
+ * was read `requiredReads` times in a row within `windowMs`.
+ */
+export function createReadConfirmer({ requiredReads = 2, windowMs = 1000 }: { requiredReads?: number; windowMs?: number } = {}) {
+  let candidate: string | null = null;
+  let count = 0;
+  let firstSeenAt = 0;
+
+  return {
+    /** Returns true exactly once, when `key` has been confirmed. */
+    confirm(key: string, now: number): boolean {
+      if (key !== candidate || now - firstSeenAt > windowMs) {
+        candidate = key;
+        count = 0;
+        firstSeenAt = now;
+      }
+      count += 1;
+      if (count === requiredReads) {
+        candidate = null;
+        count = 0;
+        return true;
+      }
+      return false;
+    },
+    reset() {
+      candidate = null;
+      count = 0;
+    },
+  };
+}
+
+export type ReadConfirmer = ReturnType<typeof createReadConfirmer>;
