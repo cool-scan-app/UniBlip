@@ -55,3 +55,6 @@ const removeCartItem = async (cartId: string, productId: string) => {
 
     return result[0];
 }
+
+
+export { addCartItem, removeCartItem };

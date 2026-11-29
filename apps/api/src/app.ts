@@ -8,6 +8,7 @@ import * as userController from './controllers/userController.js'
 import * as storeController from './controllers/storeController.js'
 import * as storeProductController from './controllers/storeProductController.js'
 import * as sessionController from './controllers/sessionController.js'
+import * as cartItemController from './controllers/cartItemController.js'
 import { requireSession } from './middleware/sessionMiddleware.js'
 import type { AppEnv } from './types/env.js'
 
@@ -89,5 +90,14 @@ api.post('/session', sessionController.createSession)
 
 api.get('/session', requireSession, sessionController.getSession)
 
+/**
+ * Endpoints for cart items.
+ */
+api.post('/cart/items', requireSession, cartItemController.addCartItem)
 
+api.delete('/cart/items', requireSession, cartItemController.removeCartItem)
+
+/**
+ * Export the app.
+ */
 export default app
