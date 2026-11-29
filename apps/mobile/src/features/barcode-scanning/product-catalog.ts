@@ -108,29 +108,39 @@ export function createApiProductCatalog({
   };
 }
 
-function parseProduct(value: unknown): ScannedProduct | null {
+export function parseProduct(value: unknown): ScannedProduct | null {
   if (!value || typeof value !== 'object') return null;
-  const v = value as Record<string, unknown>;
+
+  const { id, name, barcode, storeId, price } = value as Record<string, unknown>;
+
   if (
-    typeof v.id !== 'string' ||
-    typeof v.name !== 'string' ||
-    typeof v.brand !== 'string' ||
-    typeof v.barcode !== 'string' ||
-    typeof v.storeId !== 'string' ||
-    !Number.isInteger(v.price_in_cents) ||
-    (v.price_in_cents as number) < 0
+    typeof id !== 'string' || !id.trim() ||
+    typeof name !== 'string' || !name.trim() ||
+    typeof barcode !== 'string' || !/^\d{8,14}$/.test(barcode) ||
+    typeof storeId !== 'string' || !storeId.trim()
   ) {
     return null;
   }
-  return {
-    id: v.id,
-    name: v.name,
-    brand: v.brand,
-    barcode: v.barcode,
-    storeId: v.storeId,
-    price_in_cents: v.price_in_cents as number,
-  };
+
+  if (price === null) return { id, name, barcode, storeId, price };
+  if (!price || typeof price !== 'object') return null;
+
+  const { amount: rawAmount, currency } = price as Record<string, unknown>;
+  const amount =
+    typeof rawAmount === 'string' && rawAmount.trim() !== ''
+      ? Number(rawAmount)
+      : rawAmount;
+
+  if (
+    typeof amount !== 'number' || !Number.isFinite(amount) || amount < 0 ||
+    typeof currency !== 'string' || !/^[A-Z]{3}$/.test(currency)
+  ) {
+    return null;
+  }
+
+  return { id, name, barcode, storeId, price: { amount, currency } };
 }
+
 
 /** Development data. Barcodes are canonical GTINs with valid check digits. */
 export const MOCK_PRODUCTS: Omit<ScannedProduct, 'storeId'>[] = [
