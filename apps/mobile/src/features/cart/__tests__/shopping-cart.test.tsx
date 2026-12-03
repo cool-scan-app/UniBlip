@@ -5,7 +5,7 @@ import { Pressable, Text, } from 'react-native';
 import {useMemo, type ReactNode} from 'react';
 import { ScanFeedback } from '@/features/barcode-scanning/components/scan-feedback';
 
-import { calculateCartSubtotal } from '@/features/cart/cart-summary';
+import { calculateCartSummary } from '@/features/cart/cart-summary';
 import CartRoute from '@/app/cart';
 import HomeScreen from '@/app/index';
 import type {
@@ -39,7 +39,8 @@ const milk: ScannedProduct = {
   name: 'Milk 1 L',
   barcode: '6408430000159',
   storeId: store.id,
-  price: { amount: 1.29, currency: 'EUR' },
+  brand: 'Valio',
+  price_in_cents: 129,
 };
 
 const unknownBarcode = '4006381333931';
@@ -327,14 +328,15 @@ describe('#28 barcode-to-cart integration', () => {
 
     await app.rerender(<TestApp route="cart" />);
 
-    const expectedPrice = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(1.29);
+    const euro = (amount: number) =>
+      new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(amount);
 
     expect(screen.getAllByText('Milk 1 L')).toHaveLength(1);
+    expect(screen.getByText('Valio')).toBeOnTheScreen();
     expect(screen.getByText(`Barcode ${milk.barcode}`)).toBeOnTheScreen();
-    expect(screen.getByText(expectedPrice)).toBeOnTheScreen();
+    // Line total plus the unit price when there is more than one.
+    expect(screen.getByText(euro(2.58))).toBeOnTheScreen();
+    expect(screen.getByText(`2 × ${euro(1.29)}`)).toBeOnTheScreen();
     expect(screen.getByLabelText('Quantity 2')).toBeOnTheScreen();
 
     await app.rerender(<TestApp route="home" />);
@@ -594,7 +596,7 @@ describe('#26 multi-item cart and Checkout readiness', () => {
   it('exposes the current product lines, quantities, and subtotal through cart mutations', async () => {
     const bar: ScannedProduct = {
       ...chocolate,
-      price: { amount: 2.49, currency: 'EUR' },
+      price_in_cents: 249,
     };
     const { result } = await renderHook(() => useCart(), {
       wrapper: CartWithProviders,
@@ -624,8 +626,9 @@ describe('#26 multi-item cart and Checkout readiness', () => {
       { product: bar, quantity: 1 },
     ]);
     expect(result.current.itemCount).toBe(3);
-    expect(calculateCartSubtotal(result.current.items)).toEqual({
-      subtotals: [{ amount: 5.07, currency: 'EUR' }],
+    expect(calculateCartSummary(result.current.items)).toEqual({
+      itemCount: 3,
+      subtotalInCents: 507,
       hasUnpricedItems: false,
     });
     expectDisplayedTotals(3, 5.07);
@@ -648,8 +651,9 @@ describe('#26 multi-item cart and Checkout readiness', () => {
 
     expect(result.current.items).toEqual([]);
     expect(result.current.itemCount).toBe(0);
-    expect(calculateCartSubtotal(result.current.items)).toEqual({
-      subtotals: [],
+    expect(calculateCartSummary(result.current.items)).toEqual({
+      itemCount: 0,
+      subtotalInCents: 0,
       hasUnpricedItems: false,
     });
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();

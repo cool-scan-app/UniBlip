@@ -17,7 +17,7 @@ import { createProductCatalog } from '@/config/integration';
 import { useCart } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
 
-import { DETECTED_BARCODE_TYPES } from '../barcode';
+import { BARCODE_SCANNER_SETTINGS } from '../barcode';
 import { useBarcodeScanner, type BarcodeDetection } from '../use-barcode-scanner';
 import { ScanFeedback } from './scan-feedback';
 import { scannerColors as colors } from './scanner-theme';
@@ -78,8 +78,8 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
             <CameraView
               style={StyleSheet.absoluteFill}
               facing="back"
-              barcodeScannerSettings={{ barcodeTypes: DETECTED_BARCODE_TYPES }}
-              onBarcodeScanned={scanner.onBarcodeScanned}
+              barcodeScannerSettings={BARCODE_SCANNER_SETTINGS}
+              onBarcodeScanned={scanner.onCameraBarcodeScanned}
               onMountError={(event) => setCameraError(event.message)}
             />
             <Viewfinder dimmed={!scanner.onBarcodeScanned} />

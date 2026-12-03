@@ -3,7 +3,7 @@
  * (issues #22, #23, #25). UI-agnostic: the screen renders `state` and wires
  * `onBarcodeScanned` to <CameraView>.
  */
-import { useEffect, useReducer, useRef } from 'react';
+import { useEffect, useReducer, useRef, useState } from 'react';
 
 import { CartAddError, type CartGateway } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
@@ -13,12 +13,13 @@ import { parseProduct, ProductLookupError, type ProductCatalog, type ScannedProd
 import {
   AUTO_RESUME_MS,
   createDuplicateGate,
+  createReadConfirmer,
   initialScanState,
   isAcceptingDetections,
   scanReducer,
   type DuplicateGate,
+  type ReadConfirmer,
 } from './scan-session';
-
 
 export type BarcodeDetection = { type: string; data: string };
 
@@ -27,11 +28,13 @@ type Options = {
   catalog: ProductCatalog;
   cart: CartGateway;
   cooldownMs?: number;
+  /** How many identical camera reads confirm a barcode. */
+  requiredReads?: number;
   /** Injected for tests. */
   now?: () => number;
 };
 
-export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, now = Date.now }: Options) {
+export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, requiredReads = 2, now = Date.now }: Options) {
   const [state, dispatch] = useReducer(scanReducer, initialScanState);
 
   // Synchronous lock: the camera can fire several callbacks before React
@@ -43,9 +46,16 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, now
   const abortRef = useRef<AbortController | null>(null);
   const gateRef = useRef<DuplicateGate | null>(null);
 
+  const confirmerRef = useRef<ReadConfirmer | null>(null);
+
   function gate(): DuplicateGate {
     gateRef.current ??= createDuplicateGate({ cooldownMs });
     return gateRef.current;
+  }
+
+  function confirmer(): ReadConfirmer {
+    confirmerRef.current ??= createReadConfirmer({ requiredReads, windowMs: 1000 });
+    return confirmerRef.current;
   }
 
   // Cancel any pending lookup when the scanner closes.
@@ -112,6 +122,33 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, now
     }
   }
 
+  /**
+   * Live camera frames. Runs for every decoded frame, so it must stay cheap:
+   * misreads are dropped silently, a code must be read twice before it counts,
+   * and while a result is shown the product still in view keeps being ignored.
+   */
+  function onCameraDetection(detection: BarcodeDetection) {
+    const barcode = normalizeBarcode(detection.type, detection.data);
+    // Partial reads with a wrong check digit are camera noise, not user errors.
+    if (barcode.kind === 'unsupported' && barcode.reason === 'invalid-value') return;
+    const key = detectionKey(barcode);
+    if (busyRef.current) {
+      gate().refresh(key, now());
+      return;
+    }
+    if (!confirmer().confirm(key, now())) return;
+    onBarcodeScanned(detection);
+  }
+
+  // A stable function for <CameraView>: changing or removing `onBarcodeScanned`
+  // makes expo-camera reconfigure the camera, which stutters the preview.
+  const cameraHandlerRef = useRef(onCameraDetection);
+  useEffect(() => {
+    cameraHandlerRef.current = onCameraDetection;
+  });
+  const [onCameraBarcodeScanned] = useState(() => (detection: BarcodeDetection) => cameraHandlerRef.current(detection));
+
+  /** A confirmed detection (or typed barcode in development). */
   function onBarcodeScanned(detection: BarcodeDetection) {
     if (busyRef.current) return;
     const barcode = normalizeBarcode(detection.type, detection.data);
@@ -134,6 +171,7 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, now
     abortRef.current?.abort();
     if (intentional) gate().reset();
     else gate().touch(now());
+    confirmer().reset();
     busyRef.current = false;
     dispatch({ type: 'resume' });
   }
@@ -162,7 +200,9 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, now
 
   return {
     state,
-    /** Pass straight to <CameraView onBarcodeScanned>. Undefined while busy so the camera skips the work. */
+    /** Pass to <CameraView onBarcodeScanned>. Stable and always defined (see above). */
+    onCameraBarcodeScanned,
+    /** A single confirmed detection, e.g. a typed barcode. Undefined while busy. */
     onBarcodeScanned: isAcceptingDetections(state) ? onBarcodeScanned : undefined,
     resume,
     retry,

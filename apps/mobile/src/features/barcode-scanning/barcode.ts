@@ -8,19 +8,18 @@ import type { BarcodeType } from 'expo-camera';
 export const PRODUCT_BARCODE_TYPES = ['ean13', 'ean8', 'upc_a', 'upc_e'] as const satisfies readonly BarcodeType[];
 
 /**
- * Formats the camera listens for. Non-product formats are included only so we
- * can tell the customer "that's not a product barcode" (issue #22).
+ * Formats the camera listens for: the product formats plus QR, so pointing at a
+ * QR code gets "Not a product barcode" feedback (issue #22).
+ *
+ * Other 1D formats (Code 39/93/128, ITF, Codabar…) are deliberately left out:
+ * they have weak or no checksums, so the camera "finds" them in text, stripes
+ * and reflections, which made the scanner fire constantly. Every extra format
+ * also costs decoding time on every frame.
  */
-export const DETECTED_BARCODE_TYPES: BarcodeType[] = [
-  ...PRODUCT_BARCODE_TYPES,
-  'qr',
-  'code128',
-  'code39',
-  'code93',
-  'itf14',
-  'datamatrix',
-  'pdf417',
-];
+export const DETECTED_BARCODE_TYPES: BarcodeType[] = [...PRODUCT_BARCODE_TYPES, 'qr'];
+
+/** A constant object so <CameraView> never sees new settings and never reconfigures. */
+export const BARCODE_SCANNER_SETTINGS = { barcodeTypes: DETECTED_BARCODE_TYPES };
 
 export type ProductBarcodeFormat = (typeof PRODUCT_BARCODE_TYPES)[number];
 

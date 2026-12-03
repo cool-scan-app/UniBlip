@@ -2,6 +2,14 @@ import { db } from '../src/prisma/db';
 import { v4 as UUID } from 'uuid';
 
 async function main() {
+    // Safe to run more than once: stop if the demo stores already exist.
+    const existingStores = await db.orm.public.Store.all();
+    if (existingStores.some((store) => store.name === 'Citymarket Kupittaa')) {
+        console.log('Demo stores already exist, nothing to do.');
+        await db.close();
+        return;
+    }
+
     const storeAddressesToAdd = [
         { id: UUID(), street: 'Uudenmaantie', streetNr: '17', city: 'Turku', postalCode: '20700' }, // Citymarket Kupittaa
         { id: UUID(), street: 'Itäniityntie', streetNr: '15', city: 'Raisio', postalCode: '21280' }, // IKEA Raisio
