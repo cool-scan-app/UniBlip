@@ -6,6 +6,8 @@ import { SymbolView, type SymbolViewProps } from 'expo-symbols';
 import { useEffect } from 'react';
 import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { formatPrice } from '@/utils/money';
+
 import type { ScanState } from '../scan-session';
 import { scannerColors as colors } from './scanner-theme';
 
@@ -134,14 +136,7 @@ function describe(
   }
 }
 
-export function formatPrice(price: number | null): string | null {
-  if (!price) return null;
-  try {
-    return new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(price / 100);
-  } catch {
-    return `${(price / 100).toFixed(2)} €`;
-  }
-}
+export { formatPrice } from '@/utils/money';
 
 const styles = StyleSheet.create({
   card: {

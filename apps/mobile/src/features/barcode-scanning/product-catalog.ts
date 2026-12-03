@@ -14,13 +14,18 @@
  * `price_in_cents` is an integer amount in euro cents.
  */
 
+/**
+ * The product model shared by the scanner, the cart and (later) checkout.
+ * Matches the backend response. Prices are whole euro cents so totals never
+ * suffer from floating-point rounding; `null` means the store has no price.
+ */
 export type ScannedProduct = {
   id: string;
   name: string;
-  brand: string;
+  brand: string | null;
   barcode: string;
   storeId: string;
-  price_in_cents: number;
+  price_in_cents: number | null;
 };
 
 export type ProductLookupRequest = {
@@ -108,29 +113,36 @@ export function createApiProductCatalog({
   };
 }
 
-function parseProduct(value: unknown): ScannedProduct | null {
+/**
+ * Validates untrusted product data (an API response, or anything handed to the
+ * cart) and returns a clean `ScannedProduct`, or null if it can't be trusted.
+ */
+export function parseProduct(value: unknown): ScannedProduct | null {
   if (!value || typeof value !== 'object') return null;
-  const v = value as Record<string, unknown>;
+
+  const { id, name, brand, barcode, storeId, price_in_cents: rawPrice } = value as Record<string, unknown>;
+
   if (
-    typeof v.id !== 'string' ||
-    typeof v.name !== 'string' ||
-    typeof v.brand !== 'string' ||
-    typeof v.barcode !== 'string' ||
-    typeof v.storeId !== 'string' ||
-    !Number.isInteger(v.price_in_cents) ||
-    (v.price_in_cents as number) < 0
+    typeof id !== 'string' || !id.trim() ||
+    typeof name !== 'string' || !name.trim() ||
+    typeof barcode !== 'string' || !/^\d{8,14}$/.test(barcode) ||
+    typeof storeId !== 'string' || !storeId.trim()
   ) {
     return null;
   }
-  return {
-    id: v.id,
-    name: v.name,
-    brand: v.brand,
-    barcode: v.barcode,
-    storeId: v.storeId,
-    price_in_cents: v.price_in_cents as number,
-  };
+  if (brand !== undefined && brand !== null && typeof brand !== 'string') return null;
+
+  // The database driver may send integers as strings; accept "129" as 129.
+  let price_in_cents: number | null = null;
+  if (rawPrice !== undefined && rawPrice !== null) {
+    const cents = typeof rawPrice === 'string' && /^\d+$/.test(rawPrice.trim()) ? Number(rawPrice) : rawPrice;
+    if (typeof cents !== 'number' || !Number.isSafeInteger(cents) || cents < 0) return null;
+    price_in_cents = cents;
+  }
+
+  return { id, name, brand: brand?.trim() ? brand : null, barcode, storeId, price_in_cents };
 }
+
 
 /** Development data. Barcodes are canonical GTINs with valid check digits. */
 export const MOCK_PRODUCTS: Omit<ScannedProduct, 'storeId'>[] = [
@@ -139,7 +151,7 @@ export const MOCK_PRODUCTS: Omit<ScannedProduct, 'storeId'>[] = [
   { id: 'mock-coffee', name: 'Coffee 500 g', barcode: '6411300000494', price_in_cents: 599, brand: 'Löfbergs Lila' },
   { id: 'mock-chocolate', name: 'Chocolate bar', barcode: '4006381333931', price_in_cents: 179, brand: 'Fazer' },
   { id: 'mock-gum', name: 'Chewing gum', barcode: '96385074', price_in_cents: 99, brand: 'Jenkki' },
-  { id: 'mock-soda', name: 'Soda can', barcode: '0036000291452', price_in_cents: 200, brand: 'Pepsi' },
+  { id: 'mock-soda', name: 'Soda can', barcode: '0036000291452', price_in_cents: null, brand: 'Pepsi' },
 ];
 
 /** Looking up this barcode in the mock catalog simulates a server error. */

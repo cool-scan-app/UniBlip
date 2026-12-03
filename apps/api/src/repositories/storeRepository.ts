@@ -21,6 +21,8 @@ const getAllStoresWithAddress = async () => {
         .select((f) => ({
             id: f.stores.id,
             name: f.stores.name,
+            latitude: f.stores.latitude,
+            longitude: f.stores.longitude,
             street: f.store_addresses.street,
             streetNr: f.store_addresses.street_nr,
             city: f.store_addresses.city,

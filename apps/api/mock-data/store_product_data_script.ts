@@ -20,18 +20,29 @@ async function main() {
     const products = await db.orm.public.Product.all();
     console.log("All products:", products);
 
-    const cittariStoreId = '0bbabb01-5953-4190-b907-1f15defa52c0'; // ID of citymarket kupittaa
+    // Store ids are random UUIDs (see store_data_script.ts), so look the store up by name
+    // instead of hard-coding an id that only exists in one developer's database.
+    const stores = await db.orm.public.Store.all();
+    const cittari = stores.find((store) => store.name === 'Citymarket Kupittaa');
+    if (!cittari) {
+        throw new Error('Store "Citymarket Kupittaa" not found. Run mock-data/store_data_script.ts first.');
+    }
 
-    const storeProductsToAdd = [
-        { storeId: cittariStoreId, productId: products[0].id, priceInCents: 299 },
-        { storeId: cittariStoreId, productId: products[1].id, priceInCents: 349 },
-        { storeId: cittariStoreId, productId: products[2].id, priceInCents: 249 },
-        { storeId: cittariStoreId, productId: products[3].id, priceInCents: 449 },
-        { storeId: cittariStoreId, productId: products[4].id, priceInCents: 279 },
-        { storeId: cittariStoreId, productId: products[5].id, priceInCents: 149 },
-        { storeId: cittariStoreId, productId: products[6].id, priceInCents: 399 },
-        { storeId: cittariStoreId, productId: products[7].id, priceInCents: 219 }
-    ]
+    // Prices per barcode; matched by barcode so the order of Product.all() doesn't matter.
+    const pricesInCents: Record<string, number> = {
+        '6420256013625': 299,
+        '6437005058516': 349,
+        '6420256015605': 249,
+        '6409770080603': 449,
+        '6410405093134': 279,
+        '6418795100302': 149,
+        '7311310031015': 399,
+        '7310240650082': 219,
+    };
+
+    const storeProductsToAdd = products
+        .filter((product) => product.barcode in pricesInCents)
+        .map((product) => ({ storeId: cittari.id, productId: product.id, priceInCents: pricesInCents[product.barcode] }));
 
     const numberOfCreatedStoreProducts = await db.orm.public.StoreProduct.createAndCount(storeProductsToAdd, { onConflict: 'skip', conflictOn: ['storeId', 'productId'] });
 

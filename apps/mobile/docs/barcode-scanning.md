@@ -38,17 +38,25 @@ Home "Scan" button ──(no active store)──> "Choose a store before scannin
 
 ## Behaviour
 
-**Supported barcodes**: EAN-13, EAN-8, UPC-A and UPC-E. QR, Code 128, Code 39,
-Code 93, ITF-14, DataMatrix and PDF417 are detected only to tell the customer
-"Not a product barcode"; they are never looked up and never touch the cart.
+**Supported barcodes**: EAN-13, EAN-8, UPC-A and UPC-E. QR codes are detected
+only to tell the customer "Not a product barcode"; they are never looked up and
+never touch the cart. Other formats (Code 39/93/128, ITF, DataMatrix, PDF417)
+are **not** listened for at all: they have weak checksums, so the camera kept
+"finding" them in text and reflections, and each extra format slows decoding.
+
+**Ghost reads**: a code only counts once the camera has read the same value
+**twice within 1 s**. A single noisy frame is ignored. Reads with a wrong check
+digit (partially visible barcodes) are dropped silently instead of showing an error.
 
 **Normalisation**: values are trimmed and check digits verified. EAN-13, UPC-A
 and UPC-E are converted to **GTIN-13** (UPC-A `036000291452` → `0036000291452`),
 because iOS and Android report UPC codes differently. EAN-8 stays 8 digits.
 The catalog should store barcodes in this same form.
 
-**No parallel processing**: a synchronous lock is taken on the first detection,
-and the camera's `onBarcodeScanned` is switched off until the result is handled.
+**No parallel processing**: a synchronous lock is taken on the first detection.
+`<CameraView>` gets one stable `onBarcodeScanned` function and a constant
+`barcodeScannerSettings` object: removing or replacing them makes expo-camera
+reconfigure the camera, which caused the preview to stutter.
 
 **Duplicates**: the same barcode is ignored as long as it stays in view, and for
 3 s after it was last seen. A successful scan clears itself after 1.5 s. The
@@ -70,55 +78,35 @@ Handled states: checking, ask for permission, permanently denied (with
 **Accessibility**: every state has its own icon and text (feedback doesn't rely on
 colour alone), status changes are announced to screen readers, and buttons are at least 48 px tall.
 
-## Integration points for the rest of the team
+## How the pieces connect
 
-### Store selection (#15): `features/store-selection/active-store.tsx`
-A minimal `ActiveStoreProvider` / `useActiveStore()` placeholder. The `Store`
-type matches the `/api/v1/stores` response on `feature/4-store-selection`.
-Replace the internals with the real store state; keep `useActiveStore()` returning
-`{ activeStore, setActiveStore, clearActiveStore }`, and the scanner keeps working.
+See [`app-integration.md`](app-integration.md) for how store selection, the
+scanner, the backend and the cart fit together, and how to run everything locally.
 
-### Product catalog: proposed backend endpoint
-The scanner needs one endpoint that does not exist in `apps/api` yet:
-
-```text
-GET /api/v1/stores/:storeId/products/barcode/:barcode
-200 { "id": "…", "name": "Milk 1 L", "barcode": "6408430000159", "storeId": "…",
-      "price": { "amount": 1.29, "currency": "EUR" } }       // price may be null
-404 { "error": "Product not found" }                          // must be JSON
-```
-
-It maps directly onto the existing `products` and `store_products` tables
-(join on `product_id`, filter on `store_id` and `barcode`). A 404 **without** a
-JSON body is treated as "endpoint missing" (an error), not "product not found".
-
-### Shopping cart (#28): `features/cart/cart-gateway.tsx`
-The scanner calls only:
-
-```ts
-interface CartGateway {
-  addScannedProduct(product: ScannedProduct): Promise<void>; // reject = failure shown to the user
-}
-```
-
-The current in-memory cart exists only so the flow works. Quantity rules, store
-scoping (#30) and totals (#31) belong to the real cart. Replace what
-`<CartProvider>` provides and keep `useCart()` returning `{ gateway, itemCount }`.
+- **Product lookup**: `GET {api}/stores/:storeId/products/barcode/:barcode` (in `apps/api`).
+  `200 { id, storeId, barcode, name, brand, price_in_cents }`, `404 { "error": … }`.
+  A 404 **without** a JSON body is treated as "endpoint missing" (an error).
+- **Product model**: `ScannedProduct` in `product-catalog.ts`; prices are whole
+  euro cents (`price_in_cents`, `null` = no price). `parseProduct` validates it.
+- **Cart handoff**: the scanner only calls `CartGateway.addScannedProduct`.
 
 ## Trying it in development
 
-Development switches go in `apps/mobile/.env.local` (gitignored). Restart Expo after changing them.
+The app uses the **real backend catalog** by default, so scanning a product
+only finds it if that store sells it in the database (see the demo products in
+`app-integration.md`). Optional switches in `apps/mobile/.env.local` (gitignored,
+restart Expo after changing):
 
 ```bash
+EXPO_PUBLIC_CATALOG_SOURCE=mock    # use the built-in demo products below instead of the backend
 EXPO_PUBLIC_DEV_MOCK_STORE=1       # start with "Dev Mock Store" selected (dev builds only)
-EXPO_PUBLIC_CATALOG_SOURCE=api     # use the backend endpoint above instead of mock data
-EXPO_PUBLIC_API_URL=http://192.168.1.10:8000   # optional, defaults to your PC's address
+EXPO_PUBLIC_API_URL=http://192.168.1.10:8000/api/v1   # optional, defaults to your PC's address
 ```
 
 Development builds also show a **"DEV: type a barcode"** field under the camera,
 so the flow can be tested in the web build or a simulator without a camera.
 
-Mock catalog barcodes:
+Built-in demo catalog (only with `EXPO_PUBLIC_CATALOG_SOURCE=mock`):
 
 | Barcode | Result |
 | --- | --- |
@@ -127,7 +115,7 @@ Mock catalog barcodes:
 | `6411300000494` | Coffee 500 g, 5.99 € |
 | `4006381333931` | Chocolate bar, 1.79 € |
 | `96385074` (EAN-8) | Chewing gum, 0.99 € |
-| `036000291452` (UPC-A) | Soda can, no price |
+| `036000291452` (UPC-A) | Soda can, no price (tests the "Price unavailable" path) |
 | `5901234123457` | Simulated catalog failure |
 | any other valid EAN | Product not found |
 | `HELLO` | Not a product barcode |
@@ -166,7 +154,7 @@ Run on one iOS and one Android phone and note the results in issue #19.
 ## Known limitations
 
 - Web only supports scanning in browsers with the `BarcodeDetector` API (Chrome on Android/desktop); the dev text field works everywhere.
-- Store selection, the catalog endpoint and the cart are stand-ins (see above).
+- The cart is kept in memory for the app session (a server-side cart is being built on the `cart-server-endpoints` branch).
 - `npm run lint` currently crashes for everyone (not caused by this feature): `apps/api` uses
   TypeScript 7, npm hoists it to the root `node_modules`, and ESLint's TypeScript
   parser can't load TypeScript 7. Tracked as part of #8.
