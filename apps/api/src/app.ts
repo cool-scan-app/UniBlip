@@ -1,7 +1,6 @@
 import { Context, Hono } from 'hono'
 import { cors } from 'hono/cors'
 import { logger } from 'hono/logger'
-import { getCookie, setCookie } from 'hono/cookie'
 import { db } from './prisma/db.js'
 
 import * as userController from './controllers/userController.js'
