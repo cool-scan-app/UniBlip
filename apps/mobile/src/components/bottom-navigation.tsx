@@ -16,6 +16,14 @@ const items: { label: Tab; icon: IconName }[] = [
   { label: 'Settings', icon: { ios: 'gearshape', android: 'settings', web: 'settings' } },
 ];
 
+/**
+ * The navigation bar at the bottom of every screen.
+ *
+ * Home is always the bottom of the stack. From Home the other screens are
+ * pushed; from anywhere else `dismissTo` goes back to the screen if it is
+ * already open, or replaces the current one. Switching back and forth
+ * therefore never piles up screens (or cameras).
+ */
 export function BottomNavigation({ current }: { current?: Tab }) {
   const { itemCount } = useCart();
 
@@ -23,12 +31,14 @@ export function BottomNavigation({ current }: { current?: Tab }) {
     <View style={styles.navigation} accessibilityLabel="Main navigation">
       {items.map(({ label, icon }) => {
         const selected = label === current;
+        // Not built yet: grayed out and not clickable.
         const disabled = label === 'Me' || label === 'Settings';
+        const color = disabled ? '#A3AAB3' : '#203D5D';
         const onPress = () => {
           if (selected) return;
-          if (label === 'Home') router.navigate('/');
-          if (label === 'Scan') router.push('/scan');
-          if (label === 'Cart') router.navigate('/cart');
+          const href = label === 'Scan' ? '/scan' : label === 'Cart' ? '/cart' : '/';
+          if (current === 'Home') router.navigate(href);
+          else router.dismissTo(href);
         };
         return (
           <Pressable
@@ -41,8 +51,8 @@ export function BottomNavigation({ current }: { current?: Tab }) {
             accessibilityValue={label === 'Cart' ? { text: `${itemCount} ${itemCount === 1 ? 'item' : 'items'}` } : undefined}
             style={styles.item}>
             <View style={[styles.content, selected && styles.selected, label === 'Scan' && styles.scan, selected && label === 'Scan' && styles.selectedScan]}>
-              <SymbolView name={icon} size={label === 'Scan' ? 50 : 28} weight={{ ios: 'light', android: light }} tintColor="#203D5D" />
-              <Text style={styles.label}>{label}</Text>
+              <SymbolView name={icon} size={label === 'Scan' ? 50 : 28} weight={{ ios: 'light', android: light }} tintColor={color} />
+              <Text style={[styles.label, { color }]}>{label}</Text>
             </View>
             {label === 'Cart' && itemCount > 0 ? (
               <View style={styles.badge} testID="cart-badge">
@@ -61,6 +71,8 @@ const styles = StyleSheet.create({
     width: '92%',
     maxWidth: 552,
     alignSelf: 'center',
+    // Room for the raised Scan button, so it never covers the screen's content.
+    marginTop: 28,
     marginBottom: 12,
     minHeight: 68,
     paddingHorizontal: 6,
@@ -75,7 +87,7 @@ const styles = StyleSheet.create({
   selected: { backgroundColor: '#F1F5F9', borderRadius: 14 },
   scan: { position: 'absolute', top: -28, width: 90, height: 90, borderRadius: 50, backgroundColor: '#FFFFFF', gap: 2 },
   selectedScan: { backgroundColor: '#F1F5F9' },
-  label: { color: '#203D5D', fontSize: 12 },
-  badge: { position: 'absolute', top: 2, right: '22%', minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: '#203D5D', alignItems: 'center', justifyContent: 'center' },
-  badgeText: { color: '#FFFFFF', fontSize: 11, fontWeight: '700' },
+  label: { fontSize: 12 },
+  badge: { position: 'absolute', top: 0, left: '50%', marginLeft: 2, minWidth: 20, height: 20, paddingHorizontal: 5, borderRadius: 10, backgroundColor: '#203D5D', alignItems: 'center', justifyContent: 'center' },
+  badgeText: { color: '#FFFFFF', fontSize: 11, lineHeight: 14, fontWeight: '700', textAlign: 'center', includeFontPadding: false },
 });

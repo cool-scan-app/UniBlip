@@ -44,7 +44,8 @@ Cart product images use a shared placeholder until the catalog provides images.
   Items without a price show "Price unavailable" and the subtotal says
   "Priced items subtotal".
 - The cart shows a total when all items are priced. Discounts are not yet
-  supported, and checkout remains disabled.
+  supported. Checkout opens an order review (`/checkout`); payment isn't built,
+  so its Pay button is disabled.
 - Checkout can later read `useCart().items`, `useCart().itemCount` and
   `calculateCartSummary(items)`.
 

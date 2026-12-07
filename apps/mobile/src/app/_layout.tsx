@@ -24,7 +24,9 @@ function RootStack() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="cart" />
-      <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+      <Stack.Screen name="checkout" />
+      {/* Not a modal: the navigation bar can open other screens from it. */}
+      <Stack.Screen name="scan" options={{ animation: 'slide_from_bottom' }} />
       <Stack.Screen name="store-picker" />
     </Stack>
   );

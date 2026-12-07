@@ -46,26 +46,35 @@ function CartProductList({ items }: { items: CartItem[] }) {
               <Text style={styles.productName}>
                 {product.brand ? `${product.brand} ${product.name}` : product.name}
               </Text>
-            <View style={styles.cartActions}>
+              {product.price_in_cents !== null && quantity > 1 ? (
+                <Text style={styles.caption}>
+                  {quantity} × {formatPrice(product.price_in_cents)}
+                </Text>
+              ) : null}
+            <View style={styles.quantityActions}>
                 <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Decrease quantity of ${product.name}`}
                 accessibilityState={{ disabled: quantity === 1 }}
                 disabled={quantity === 1}
                 onPress={() => changeQuantity(product.id, -1)}
-                style={[styles.cartAction, quantity === 1 && styles.disabledAction]}>
+                hitSlop={4}
+                style={[styles.quantityAction, quantity === 1 && styles.disabledAction]}>
                 <Text style={styles.cartActionLabel}>−</Text>
                 </Pressable>
 
+                <View style={styles.quantityBox}>
                 <Text style={styles.quantity} accessibilityLabel={`Quantity ${quantity}`}>
-                {quantity}
+                    {quantity}
                 </Text>
+                </View>
 
                 <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Increase quantity of ${product.name}`}
                 onPress={() => changeQuantity(product.id, 1)}
-                style={styles.cartAction}>
+                hitSlop={4}
+                style={styles.quantityAction}>
                 <Text style={styles.cartActionLabel}>+</Text>
                 </Pressable>
 
@@ -73,15 +82,10 @@ function CartProductList({ items }: { items: CartItem[] }) {
             </View>
             <View style={styles.priceAndRemove}>
               <View style={styles.priceColumn}>
-                <Text style={styles.price}>
+                <Text style={product.price_in_cents === null ? styles.caption : styles.price}>
                   {formatPrice(product.price_in_cents === null ? null : product.price_in_cents * quantity) ??
                     'Price unavailable'}
                 </Text>
-                {product.price_in_cents !== null && quantity > 1 ? (
-                  <Text style={styles.caption}>
-                    {quantity} × {formatPrice(product.price_in_cents)}
-                  </Text>
-                ) : null}
               </View>
               <Pressable
                 accessibilityRole="button"
@@ -111,7 +115,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
                     <Text style={styles.caption}>Some items have no price, so they aren't included.</Text>
                   ) : null}
                 </View>
-                <Pressable disabled accessibilityRole="button" accessibilityLabel="Checkout, coming soon" accessibilityState={{ disabled: true }} style={[styles.primaryButton, styles.disabledAction]}>
+                <Pressable accessibilityRole="button" onPress={() => router.navigate('/checkout')} style={styles.primaryButton}>
                   <Text style={styles.primaryLabel}>Checkout</Text>
                 </Pressable>
               </View>
@@ -277,6 +281,7 @@ const styles = StyleSheet.create({
     },
     product: {
         flex: 1,
+        minWidth: 100,
     },
     priceAndRemove: {
         flexDirection: 'row',
@@ -298,15 +303,23 @@ const styles = StyleSheet.create({
         color: '#4A6380',
         fontSize: 13,
     },
-    quantity: {
+    // The box centers the number; Text alone can't center vertically on Android and iOS.
+    quantityBox: {
         minWidth: 36,
+        minHeight: 28,
         paddingHorizontal: 8,
         borderWidth: 1,
         borderColor: '#CCD2DB',
         borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    quantity: {
         color: '#314F76',
         fontSize: 16,
+        lineHeight: 20,
         textAlign: 'center',
+        includeFontPadding: false,
     },
     priceColumn: {
         flexShrink: 1,
@@ -362,6 +375,18 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 6,
         },
+    // Never wraps, so − 1 + stays on one line on narrow phones.
+    quantityActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginLeft: -8,
+    },
+    quantityAction: {
+        width: 36,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     cartAction: {
         minWidth: 44,
         minHeight: 44,

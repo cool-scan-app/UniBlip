@@ -147,7 +147,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     gap: 14,
   },
-  scanningCard: { backgroundColor: 'transparent', alignItems: 'center', marginBottom: 24 },
+  scanningCard: { backgroundColor: 'transparent', alignItems: 'center', marginBottom: 0 },
   scanningText: { color: '#FFFFFF', textAlign: 'center' },
   row: {
     flexDirection: 'row',

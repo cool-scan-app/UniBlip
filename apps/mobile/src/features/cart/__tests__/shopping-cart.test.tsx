@@ -574,7 +574,7 @@ describe('#31 cart summary display', () => {
     expect(screen.getByText('-')).toBeOnTheScreen();
     expect(screen.getByText('Total')).toBeOnTheScreen();
     expect(screen.getByTestId('cart-total')).toHaveTextContent(subtotal);
-    expect(screen.getByRole('button', { name: 'Checkout, coming soon' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Checkout' })).toBeEnabled();
 
     await press(`Remove ${milk.name}`);
 
