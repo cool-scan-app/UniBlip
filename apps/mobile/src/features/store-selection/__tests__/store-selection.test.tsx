@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 
 import HomeScreen from '@/app/index';
+import ScanRoute from '@/app/scan';
 import { CartProvider } from '@/features/cart/cart-gateway';
 
 import { ActiveStoreProvider, formatStoreAddress, isValidStore, useActiveStore, type Store } from '../active-store';
@@ -140,6 +141,19 @@ describe('#16 store selection screen', () => {
     expect(screen.getByTestId('active-store')).toHaveTextContent('IKEA Raisio');
   });
 
+  it('filters stores by name and shows when no store matches', async () => {
+    await render(
+      <Providers initialStore={cittari}>
+        <StoreSelectionScreen loadStores={async () => [cittari, ikea]} />
+      </Providers>,
+    );
+    await act(async () => fireEvent.changeText(screen.getByLabelText('Search stores'), 'ikea'));
+    expect(screen.getByText('IKEA Raisio')).toBeOnTheScreen();
+    expect(screen.queryByTestId('store-cittari')).toBeNull();
+    await act(async () => fireEvent.changeText(screen.getByLabelText('Search stores'), 'missing'));
+    expect(screen.getByText('No matching stores')).toBeOnTheScreen();
+  });
+
   it('shows an empty state with a refresh button', async () => {
     const loadStores = jest.fn(async () => [] as Store[]);
     await render(
@@ -187,19 +201,28 @@ describe('#16 store selection screen', () => {
 });
 
 describe('#13/#14 shopping is blocked until a store is active', () => {
-  it('without a store, Scan shows guidance that leads to the store picker', async () => {
+  it('without a store, Scan opens the guidance screen and leads to the store picker', async () => {
     await render(
       <Providers>
         <HomeScreen />
       </Providers>,
     );
     expect(screen.getByText('Choose a store...')).toBeOnTheScreen();
+    expect(screen.getByText('Scan').parent).toHaveStyle({ backgroundColor: '#FFFFFF' });
 
     await act(async () => fireEvent.press(screen.getByLabelText('Scan products')));
-    expect(router.push).not.toHaveBeenCalledWith('/scan');
-    expect(screen.getByTestId('store-required-hint')).toBeOnTheScreen();
+    expect(router.push).toHaveBeenCalledWith('/scan');
+  });
 
-    await act(async () => fireEvent.press(screen.getByTestId('store-required-hint')));
+  it('shows store guidance instead of starting the camera when no store is selected', async () => {
+    await render(
+      <Providers>
+        <ScanRoute />
+      </Providers>,
+    );
+    expect(screen.getByText('Select a Store First')).toBeOnTheScreen();
+    expect(screen.getByText('Scan').parent).toHaveStyle({ backgroundColor: '#F1F5F9', borderRadius: 50 });
+    await act(async () => fireEvent.press(screen.getByRole('button', { name: 'Choose a store' })));
     expect(router.push).toHaveBeenCalledWith('/store-picker');
   });
 
