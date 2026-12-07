@@ -1,7 +1,8 @@
 import { db } from "../prisma/db";
+import type { Queryable } from "../types/db";
 
-const getStoreProductByBarcode = async (storeId: string, barcode: string) => {
-    const storeProduct = await db.sql.public.store_products
+const getStoreProductByBarcode = async (storeId: string, barcode: string, q: Queryable = db) => {
+    const plan = db.sql.public.store_products
         .innerJoin(db.sql.public.products, (f, fns) => fns.eq(f.store_products.product_id, f.products.id))
         .select((f) => ({
             id: f.products.id,
@@ -14,7 +15,7 @@ const getStoreProductByBarcode = async (storeId: string, barcode: string) => {
         .where((f, fns) => fns.and(fns.eq(f.store_products.store_id, storeId), fns.eq(f.products.barcode, barcode)))
         .build();
 
-    const result = await db.query(storeProduct);
+    const result = await q.query(plan);
     return result[0];
 }
 

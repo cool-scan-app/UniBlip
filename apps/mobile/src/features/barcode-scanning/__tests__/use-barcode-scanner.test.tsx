@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, jest } from '@jest/globals';
 import { act, renderHook } from '@testing-library/react-native';
 
-import type { CartGateway } from '@/features/cart/cart-gateway';
+import { CartAddError, type CartGateway, type CartGatewayScanResult } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
 
-import { ProductLookupError, type ProductCatalog, type ProductLookupResult, type ScannedProduct } from '../product-catalog';
+import { ProductLookupError, type ScannedProduct } from '../product-catalog';
 import { useBarcodeScanner } from '../use-barcode-scanner';
 
 const store: Store = { id: 'store-1', name: 'Test Store', latitude: 0, longitude: 0 };
@@ -22,19 +22,15 @@ function deferred<T>() {
 }
 
 async function setup({
-  lookup = async ({ barcode }) => (barcode === MILK ? { status: 'found', product: milk } : { status: 'not-found' }),
-  addScannedProduct = async () => {},
+  scanBarcode = async ({ barcode }) => (barcode === MILK ? { status: 'added', product: milk } : { status: 'not-found' }),
 }: {
-  lookup?: ProductCatalog['lookup'];
-  addScannedProduct?: CartGateway['addScannedProduct'];
+  scanBarcode?: CartGateway['scanBarcode'];
 } = {}) {
   let clock = 0;
-  const catalog = { lookup: jest.fn(lookup) };
-  const cart = { addScannedProduct: jest.fn(addScannedProduct) };
-  const hook = await renderHook(() => useBarcodeScanner({ store, catalog, cart, cooldownMs: 3000, now: () => clock }));
+  const cart = { scanBarcode: jest.fn(scanBarcode) };
+  const hook = await renderHook(() => useBarcodeScanner({ store, cart, cooldownMs: 3000, now: () => clock }));
   return {
     ...hook,
-    catalog,
     cart,
     advanceClock: (ms: number) => {
       clock += ms;
@@ -56,13 +52,12 @@ describe('useBarcodeScanner camera frames', () => {
   it('ignores a single "ghost" read and acts once the code is read twice', async () => {
     const t = await setup();
     await t.frame('ean13', MILK);
-    expect(t.catalog.lookup).not.toHaveBeenCalled();
+    expect(t.cart.scanBarcode).not.toHaveBeenCalled();
     expect(t.result.current.state.status).toBe('scanning');
 
     t.advanceClock(100);
     await t.frame('ean13', MILK);
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(1);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
   });
 
   it('does not confirm reads that are too far apart or of different codes', async () => {
@@ -71,7 +66,7 @@ describe('useBarcodeScanner camera frames', () => {
     t.advanceClock(1500);
     await t.frame('ean13', MILK); // first read expired, this starts a new count
     await t.frame('ean13', '4006381333931'); // a different code resets the count
-    expect(t.catalog.lookup).not.toHaveBeenCalled();
+    expect(t.cart.scanBarcode).not.toHaveBeenCalled();
   });
 
   it('silently drops misreads (wrong check digit) instead of showing an error', async () => {
@@ -81,7 +76,7 @@ describe('useBarcodeScanner camera frames', () => {
       await t.frame('ean13', '4006381333932');
     }
     expect(t.result.current.state.status).toBe('scanning');
-    expect(t.catalog.lookup).not.toHaveBeenCalled();
+    expect(t.cart.scanBarcode).not.toHaveBeenCalled();
   });
 
   it('keeps the same camera handler across renders so the camera is not reconfigured', async () => {
@@ -103,7 +98,7 @@ describe('useBarcodeScanner camera frames', () => {
         jest.advanceTimersByTime(100);
       });
     }
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
   });
 
   it('can add the same product again after it left the view', async () => {
@@ -116,7 +111,7 @@ describe('useBarcodeScanner camera frames', () => {
     t.advanceClock(5000); // camera pointed elsewhere for 5 s
     await t.frame('ean13', MILK);
     await t.frame('ean13', MILK);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(2);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -128,18 +123,17 @@ describe('useBarcodeScanner', () => {
     jest.useRealTimers();
   });
 
-  it('looks up a valid barcode in the active store and adds it to the cart once', async () => {
+  it('scans a valid barcode into the active store\'s cart once', async () => {
     const t = await setup();
     await t.scan('ean13', MILK);
-    expect(t.catalog.lookup).toHaveBeenCalledWith(expect.objectContaining({ storeId: 'store-1', barcode: MILK }));
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledWith(milk);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledWith(expect.objectContaining({ storeId: 'store-1', barcode: MILK }));
     expect(t.result.current.state.status).toBe('added');
   });
 
   it('does not start parallel lookups for a burst of detections', async () => {
-    const pending = deferred<ProductLookupResult>();
-    const t = await setup({ lookup: () => pending.promise });
+    const pending = deferred<CartGatewayScanResult>();
+    const t = await setup({ scanBarcode: () => pending.promise });
 
     await act(async () => {
       // The camera fires many callbacks before React re-renders.
@@ -147,16 +141,17 @@ describe('useBarcodeScanner', () => {
       for (let i = 0; i < 10; i++) handler({ type: 'ean13', data: MILK });
       handler({ type: 'ean13', data: '4006381333931' });
     });
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
     expect(t.result.current.onBarcodeScanned).toBeUndefined();
 
-    await act(async () => pending.resolve({ status: 'found', product: milk }));
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    await act(async () => pending.resolve({ status: 'added', product: milk }));
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
+    expect(t.result.current.state.status).toBe('added');
   });
 
-  it('never touches the cart for unknown, unsupported or failed scans', async () => {
+  it('handles unknown, unsupported and failed scans', async () => {
     const t = await setup({
-      lookup: async ({ barcode }) => {
+      scanBarcode: async ({ barcode }) => {
         if (barcode === '4006381333931') throw new ProductLookupError('down', 'server');
         return { status: 'not-found' };
       },
@@ -177,9 +172,8 @@ describe('useBarcodeScanner', () => {
     await t.scan('ean13', '4006381333931');
     expect(t.result.current.state.status).toBe('lookup-failed');
 
-    expect(t.cart.addScannedProduct).not.toHaveBeenCalled();
-    // Unsupported codes are never looked up at all.
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(2);
+    // Unsupported codes are never sent to the cart at all.
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
   });
 
   it('ignores the same product while it stays in view after auto-resume', async () => {
@@ -196,7 +190,7 @@ describe('useBarcodeScanner', () => {
       t.advanceClock(500);
       await t.scan('ean13', MILK);
     }
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(1);
   });
 
   it('lets the customer scan the same product again intentionally', async () => {
@@ -204,15 +198,15 @@ describe('useBarcodeScanner', () => {
     await t.scan('ean13', MILK);
     await act(async () => t.result.current.resume({ intentional: true }));
     await t.scan('ean13', MILK);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(2);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
   });
 
   it('retries a failed lookup without allowing double retries', async () => {
     let fail = true;
     const t = await setup({
-      lookup: async () => {
+      scanBarcode: async () => {
         if (fail) throw new ProductLookupError('offline', 'network');
-        return { status: 'found', product: milk };
+        return { status: 'added', product: milk };
       },
     });
     await t.scan('ean13', MILK);
@@ -224,38 +218,33 @@ describe('useBarcodeScanner', () => {
       t.result.current.retry();
       t.result.current.retry();
     });
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(2);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
     expect(t.result.current.state.status).toBe('added');
   });
 
-  it('reports a cart failure and can retry it', async () => {
+  it('shows why the cart refused a scan and can retry it', async () => {
     let calls = 0;
     const t = await setup({
-      addScannedProduct: async () => {
+      scanBarcode: async () => {
         calls++;
-        if (calls === 1) throw new Error('cart unavailable');
+        if (calls === 1) throw new CartAddError('Choose a store before adding products.');
+        return { status: 'added', product: milk };
       },
     });
     await t.scan('ean13', MILK);
-    expect(t.result.current.state.status).toBe('cart-failed');
+    expect(t.result.current.state).toMatchObject({
+      status: 'lookup-failed',
+      message: 'Choose a store before adding products.',
+    });
     await act(async () => t.result.current.retry());
     expect(t.result.current.state.status).toBe('added');
-    //expect(t.catalog.lookup).toHaveBeenCalledTimes(1);
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(2);
-  });
-
-  it('rejects a product returned for a different store', async () => {
-    const t = await setup({ lookup: async () => ({ status: 'found', product: { ...milk, storeId: 'other' } }) });
-    await t.scan('ean13', MILK);
-    expect(t.result.current.state.status).toBe('lookup-failed');
-    expect(t.cart.addScannedProduct).not.toHaveBeenCalled();
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
   });
 
   it('cancels the pending lookup when the scanner closes', async () => {
     let signal: AbortSignal | undefined;
     const t = await setup({
-      lookup: (request) => {
+      scanBarcode: (request) => {
         signal = request.signal;
         return new Promise(() => {});
       },
@@ -264,19 +253,18 @@ describe('useBarcodeScanner', () => {
     expect(signal?.aborted).toBe(false);
     await t.unmount();
     expect(signal?.aborted).toBe(true);
-    expect(t.cart.addScannedProduct).not.toHaveBeenCalled();
   });
 
   it('ignores a stale retry callback after a successful addition', async () => {
     let catalogAvailable = false;
 
     const t = await setup({
-      lookup: async () => {
+      scanBarcode: async () => {
         if (!catalogAvailable) {
           throw new ProductLookupError('offline', 'network');
         }
 
-        return { status: 'found', product: milk };
+        return { status: 'added', product: milk };
       },
     });
 
@@ -291,14 +279,13 @@ describe('useBarcodeScanner', () => {
     });
 
     expect(t.result.current.state.status).toBe('added');
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
 
     await act(async () => {
       retryFromFailedScan();
     });
 
-    expect(t.catalog.lookup).toHaveBeenCalledTimes(2);
-    expect(t.cart.addScannedProduct).toHaveBeenCalledTimes(1);
+    expect(t.cart.scanBarcode).toHaveBeenCalledTimes(2);
   });
 
 });

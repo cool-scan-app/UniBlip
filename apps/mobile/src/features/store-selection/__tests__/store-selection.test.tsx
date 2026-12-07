@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import HomeScreen from '@/app/index';
 import ScanRoute from '@/app/scan';
+import type { CartBackend } from '@/features/cart/cart-backend';
 import { CartProvider } from '@/features/cart/cart-gateway';
 
 import { ActiveStoreProvider, formatStoreAddress, isValidStore, useActiveStore, type Store } from '../active-store';
@@ -40,10 +41,16 @@ function ActiveStoreName({ name }: { name: string }) {
   return <Text testID="active-store">{name}</Text>;
 }
 
+const unusedCartBackend: CartBackend = {
+  scanProduct: async () => ({ status: 'not-found' }),
+  setQuantity: async ({ quantity }) => ({ status: 'updated', quantity }),
+  removeProduct: async () => ({ status: 'removed' }),
+};
+
 function Providers({ children, initialStore = null }: { children: ReactNode; initialStore?: Store | null }) {
   return (
     <ActiveStoreProvider initialStore={initialStore}>
-      <CartProvider>
+      <CartProvider backend={unusedCartBackend}>
         {children}
         <ActiveStoreProbe />
       </CartProvider>

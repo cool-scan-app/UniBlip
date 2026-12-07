@@ -108,3 +108,7 @@ Application endpoints (preceeded by`/api/v1`):
 
 
 
+## Requirements?
+- Should a cart be created when a store is selected or upon first product addition to cart? Probably the latter. Or maybe when the store has been selected and the scanner has been opened?
+- The product should be added to the cart on the same request if product barcode look up is successful. With above req it should probably also create the cart if it is the first scan.
+- Look at prisma transactions and creating a record and it's related records.

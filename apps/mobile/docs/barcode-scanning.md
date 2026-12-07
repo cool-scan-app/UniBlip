@@ -18,8 +18,10 @@ Home "Scan" button ──(no active store)──> "Choose a store before scannin
    CameraView ─detections─> useBarcodeScanner
                               ├─ normalizeBarcode()     barcode.ts
                               ├─ duplicate gate + lock  scan-session.ts
-                              ├─ ProductCatalog.lookup  product-catalog.ts
-                              └─ CartGateway.addScannedProduct   features/cart/cart-gateway.tsx
+                              └─ CartGateway.scanBarcode  features/cart/cart-gateway.tsx
+                                   └─ CartBackend         features/cart/cart-backend.ts
+                                        API:  POST /stores/:storeId/cart/items (session from features/session/)
+                                        mock: ProductCatalog.lookup (product-catalog.ts) + device-only cart
                               │
                           ScanFeedback (status, messages, retry / scan again / close)
 ```
@@ -154,7 +156,7 @@ Run on one iOS and one Android phone and note the results in issue #19.
 ## Known limitations
 
 - Web only supports scanning in browsers with the `BarcodeDetector` API (Chrome on Android/desktop); the dev text field works everywhere.
-- The cart is kept in memory for the app session (a server-side cart is being built on the `cart-server-endpoints` branch).
+- Each scan is added to the session's server cart, but the list shown in the app is still kept in memory: "−", "Remove" and "Clear cart" have no server endpoints yet, so they only change the app's copy.
 - `npm run lint` currently crashes for everyone (not caused by this feature): `apps/api` uses
   TypeScript 7, npm hoists it to the root `node_modules`, and ESLint's TypeScript
   parser can't load TypeScript 7. Tracked as part of #8.
