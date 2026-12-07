@@ -30,7 +30,7 @@ export default function StoreCard({ store, selected, onPress }: StoreProps) {
         name={
           selected
             ? { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }
-            : { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }
+            : { ios: 'circle', android: 'radio_button_unchecked', web: 'radio_button_unchecked' }
         }
         size={24}
         tintColor="#203D5D"
@@ -41,19 +41,17 @@ export default function StoreCard({ store, selected, onPress }: StoreProps) {
 
 const styles = StyleSheet.create({
   card: {
-    minHeight: 64,
+    minHeight: 100,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
     paddingVertical: 12,
     paddingHorizontal: 16,
     borderRadius: 14,
-    borderWidth: 2,
-    borderColor: 'transparent',
     backgroundColor: '#FFFFFF',
   },
   selectedCard: {
-    borderColor: '#203D5D',
+    backgroundColor: '#DFE8F2',
   },
   pressed: {
     opacity: 0.7,
@@ -65,7 +63,7 @@ const styles = StyleSheet.create({
   name: {
     fontSize: 17,
     fontWeight: '600',
-    color: '#203D5D',
+    color: '#111827',
   },
   address: {
     fontSize: 14,
