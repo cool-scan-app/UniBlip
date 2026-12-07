@@ -8,6 +8,7 @@ import * as storeController from './controllers/storeController.js'
 import * as storeProductController from './controllers/storeProductController.js'
 import * as sessionController from './controllers/sessionController.js'
 import * as cartItemController from './controllers/cartItemController.js'
+import * as cartController from './controllers/cartController.js'
 import { requireSession } from './middleware/sessionMiddleware.js'
 import type { AppEnv } from './types/env.js'
 
@@ -79,6 +80,7 @@ api.get('/stores/:storeId/address', storeController.getStoreWithAddressById)
  * Endpoints for store products.
  */
 api.get('/stores/:storeId/products/barcode/:barcode', storeProductController.getStoreProductByBarcode)
+api.post('/stores/:storeId/cart/items', requireSession, cartController.scanProduct)
 
 /**
  * Endpoints for sessions.
