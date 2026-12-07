@@ -5,6 +5,7 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 
+import { AppNavigation } from '@/components/app-navigation';
 import { useCart, type CartItem } from '@/features/cart/cart-gateway';
 import { calculateCartSummary } from '@/features/cart/cart-summary';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
@@ -25,6 +26,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
 
   return (
     <FlatList
+      style={styles.scroll}
       data={items}
       keyExtractor={({ product }) => product.id}
       contentContainerStyle={[
@@ -49,9 +51,11 @@ function CartProductList({ items }: { items: CartItem[] }) {
                 <Text style={styles.cartActionLabel}>−</Text>
                 </Pressable>
 
+                <View style={styles.quantityBox}>
                 <Text style={styles.quantity} accessibilityLabel={`Quantity ${quantity}`}>
-                {quantity}
+                    {quantity}
                 </Text>
+                </View>
 
                 <Pressable
                 accessibilityRole="button"
@@ -97,6 +101,13 @@ function CartProductList({ items }: { items: CartItem[] }) {
             {hasUnpricedItems ? (
                 <Text style={styles.caption}>Some items have no price, so they aren't included.</Text>
             ) : null}
+
+            <Pressable
+                accessibilityRole="button"
+                onPress={() => router.navigate('/checkout')}
+                style={styles.primaryButton}>
+                <Text style={styles.primaryLabel}>Checkout</Text>
+            </Pressable>
 
             {isConfirmingClear ? (
                 <>
@@ -202,6 +213,7 @@ export default function CartRoute() {
             </Text>
         )}
         <CartProductList items={items} />
+        <AppNavigation current="Cart" />
       </View>
     </SafeAreaView>
   );
@@ -242,6 +254,9 @@ const styles = StyleSheet.create({
         fontWeight: '700',
         textAlign: 'center',
     },
+    scroll: {
+        flex: 1,
+    },
     list: {
         gap: 12,
         paddingHorizontal: 24,
@@ -274,16 +289,23 @@ const styles = StyleSheet.create({
         color: '#4A6380',
         fontSize: 13,
     },
-    quantity: {
-        alignSelf: 'flex-start',
+    // The box centers the number; Text alone can't center vertically on Android and iOS.
+    quantityBox: {
         minWidth: 36,
+        minHeight: 28,
         paddingHorizontal: 8,
         borderWidth: 1,
         borderColor: '#CCD2DB',
         borderRadius: 10,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    quantity: {
         color: '#314F76',
         fontSize: 16,
+        lineHeight: 20,
         textAlign: 'center',
+        includeFontPadding: false,
     },
     priceColumn: {
         maxWidth: '40%',

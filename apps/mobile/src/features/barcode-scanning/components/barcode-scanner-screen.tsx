@@ -13,6 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppNavigation } from '@/components/app-navigation';
 import { createProductCatalog } from '@/config/integration';
 import { useCart } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
@@ -105,6 +106,9 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
         onRetry={scanner.retry}
         onClose={closeScanner}
       />
+      <View style={styles.navigation}>
+        <AppNavigation current="Scan" />
+      </View>
     </SafeAreaView>
   );
 }
@@ -331,6 +335,11 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 16,
     fontWeight: '600',
+  },
+  navigation: {
+    width: '100%',
+    maxWidth: 600,
+    alignSelf: 'center',
   },
   devRow: {
     flexDirection: 'row',

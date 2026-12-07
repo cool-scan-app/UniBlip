@@ -6,9 +6,10 @@ import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { AppNavigation } from '@/components/app-navigation';
 import { getApiBaseUrl } from '@/config/integration';
 import { useActiveStore, type Store } from '@/features/store-selection/active-store';
 import StoreCard from '@/features/store-selection/components/store';
@@ -99,6 +100,7 @@ export function StoreSelectionScreen({ loadStores = defaultLoadStores }: Props) 
           </View>
         ) : (
           <FlatList
+            style={styles.scroll}
             data={state.stores}
             keyExtractor={(store) => store.id}
             contentContainerStyle={[styles.list, state.stores.length === 0 && styles.emptyList]}
@@ -119,6 +121,8 @@ export function StoreSelectionScreen({ loadStores = defaultLoadStores }: Props) 
             }
           />
         )}
+        {/* Already on the picker, so Scan without a store only needs to explain itself. */}
+        <AppNavigation onStoreRequired={() => AccessibilityInfo.announceForAccessibility('Choose a store before scanning.')} />
       </View>
     </SafeAreaView>
   );
@@ -180,6 +184,9 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     marginRight: 8,
+  },
+  scroll: {
+    flex: 1,
   },
   list: {
     gap: 10,

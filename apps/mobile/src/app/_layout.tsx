@@ -26,9 +26,10 @@ function RootStack() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="cart" />
-      {/* Scanning requires an active store (issues #14, #20). */}
+      <Stack.Screen name="checkout" />
+      {/* Scanning requires an active store (issues #14, #20). Not a modal: the navigation bar can open other screens from it. */}
       <Stack.Protected guard={isValidStore(activeStore)}>
-        <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="scan" options={{ animation: 'slide_from_bottom' }} />
       </Stack.Protected>
       <Stack.Screen name="store-picker" />
     </Stack>

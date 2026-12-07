@@ -213,7 +213,7 @@ describe('#13/#14 shopping is blocked until a store is active', () => {
     expect(screen.getByLabelText('Current store: Citymarket Kupittaa. Change store')).toBeOnTheScreen();
 
     await act(async () => fireEvent.press(screen.getByLabelText('Scan products')));
-    expect(router.push).toHaveBeenCalledWith('/scan');
+    expect(router.navigate).toHaveBeenCalledWith('/scan');
   });
 
   it('the store button opens the store picker', async () => {
