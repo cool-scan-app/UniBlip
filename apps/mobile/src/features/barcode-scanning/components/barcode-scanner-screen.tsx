@@ -13,7 +13,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppNavigation } from '@/components/app-navigation';
+import { BottomNavigation } from '@/components/bottom-navigation';
 import { createProductCatalog } from '@/config/integration';
 import { useCart } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
@@ -56,23 +56,6 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
   return (
     <SafeAreaView style={styles.safeArea} edges={['top', 'left', 'right', 'bottom']}>
       <StatusBar style="light" />
-      <View style={styles.header}>
-        <Pressable
-          onPress={closeScanner}
-          accessibilityRole="button"
-          accessibilityLabel="Close scanner"
-          hitSlop={8}
-          style={styles.closeButton}>
-          <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={24} tintColor={colors.overlayText} />
-        </Pressable>
-        <View style={styles.headerTexts}>
-          <Text style={styles.headerTitle}>Scan products</Text>
-          <Text style={styles.headerSubtitle} numberOfLines={1}>
-            {store.name}
-          </Text>
-        </View>
-      </View>
-
       <View style={styles.preview}>
         {mountCamera ? (
           <>
@@ -95,7 +78,21 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
           />
         )}
       </View>
+      <View style={styles.header}>
+        <Pressable
+          onPress={closeScanner}
+          accessibilityRole="button"
+          accessibilityLabel="Close scanner"
+          hitSlop={8}
+          style={styles.closeButton}>
+          <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={28} tintColor={colors.overlayText} />
+        </Pressable>
+        <View style={styles.headerTexts}>
+          <Text style={styles.headerTitle}>Scan the product barcode</Text>
+        </View>
+      </View>
 
+      <View style={styles.spacer} pointerEvents="none" />
       {__DEV__ ? <DevBarcodeInput onSubmit={scanner.onBarcodeScanned} /> : null}
 
       <ScanFeedback
@@ -106,9 +103,7 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
         onRetry={scanner.retry}
         onClose={closeScanner}
       />
-      <View style={styles.navigation}>
-        <AppNavigation current="Scan" />
-      </View>
+      <BottomNavigation current="Scan" />
     </SafeAreaView>
   );
 }
@@ -262,9 +257,9 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    minHeight: 64,
+    paddingVertical: 24,
   },
   closeButton: {
     width: 48,
@@ -274,10 +269,17 @@ const styles = StyleSheet.create({
   },
   headerTexts: {
     flex: 1,
+    alignItems: 'center',
+    marginRight: 48,
   },
   headerTitle: {
-    color: colors.overlayText,
-    fontSize: 18,
+    color: '#111827',
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    overflow: 'hidden',
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 6,
+    fontSize: 13,
     fontWeight: '600',
   },
   headerSubtitle: {
@@ -285,13 +287,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
   },
   preview: {
-    flex: 1,
-    marginHorizontal: 16,
-    borderRadius: 24,
+    ...StyleSheet.absoluteFill,
     overflow: 'hidden',
-    backgroundColor: '#13263A',
+    backgroundColor: '#000000',
     justifyContent: 'center',
   },
+  spacer: { flex: 1 },
   viewfinderContainer: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
@@ -299,7 +300,7 @@ const styles = StyleSheet.create({
   },
   viewfinder: {
     width: '78%',
-    aspectRatio: 2,
+    aspectRatio: 1.45,
     borderRadius: 16,
     borderWidth: 3,
     borderColor: colors.overlayText,
@@ -335,11 +336,6 @@ const styles = StyleSheet.create({
     color: colors.text,
     fontSize: 16,
     fontWeight: '600',
-  },
-  navigation: {
-    width: '100%',
-    maxWidth: 600,
-    alignSelf: 'center',
   },
   devRow: {
     flexDirection: 'row',

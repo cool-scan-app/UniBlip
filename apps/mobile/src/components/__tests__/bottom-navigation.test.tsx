@@ -10,7 +10,7 @@ import { CartProvider, useCart } from '@/features/cart/cart-gateway';
 import { ActiveStoreProvider, type Store } from '@/features/store-selection/active-store';
 import { formatPrice } from '@/utils/money';
 
-import { AppNavigation } from '../app-navigation';
+import { BottomNavigation } from '../bottom-navigation';
 
 jest.mock('expo-router', () => ({
   router: { dismissTo: jest.fn(), navigate: jest.fn() },
@@ -51,27 +51,27 @@ beforeEach(() => {
 
 describe('navigation bar', () => {
   it('pushes from Home and switches screens without stacking elsewhere', async () => {
-    await show(<AppNavigation current="Home" />);
+    await show(<BottomNavigation current="Home" />);
     await press('Scan products');
     expect(router.navigate).toHaveBeenCalledWith('/scan');
     expect(router.dismissTo).not.toHaveBeenCalled();
     await screen.unmount();
 
-    await show(<AppNavigation current="Cart" />);
-    expect(screen.getByLabelText('Cart, current screen')).toBeOnTheScreen();
-    await press('Go to Home');
+    await show(<BottomNavigation current="Cart" />);
+    await press('Open cart'); // already there: does nothing
+    await press('Home');
     await press('Scan products');
     expect(jest.mocked(router.dismissTo).mock.calls).toEqual([['/'], ['/scan']]);
   });
 
-  it('opens the store picker when scanning without a store', async () => {
-    await show(<AppNavigation current="Cart" />, { activeStore: null });
+  it('opens the scan screen, which explains that a store is needed, without a store', async () => {
+    await show(<BottomNavigation current="Cart" />, { activeStore: null });
     await press('Scan products');
-    expect(jest.mocked(router.dismissTo).mock.calls).toEqual([['/store-picker']]);
+    expect(jest.mocked(router.dismissTo).mock.calls).toEqual([['/scan']]);
   });
 
   it('disables Me and Settings', async () => {
-    await show(<AppNavigation current="Home" />);
+    await show(<BottomNavigation current="Home" />);
     expect(screen.getByRole('button', { name: 'Me, coming soon' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Settings, coming soon' })).toBeDisabled();
   });
@@ -96,13 +96,14 @@ describe('checkout', () => {
     expect(screen.getByText('Test Store')).toBeOnTheScreen();
     expect(screen.getByText(`2 × ${formatPrice(129)}`)).toBeOnTheScreen();
     expect(screen.getByText('Total')).toBeOnTheScreen();
+    expect(screen.getByText('Valio Milk 1 L')).toBeOnTheScreen();
     expect(screen.getAllByText(formatPrice(258)!)).toHaveLength(2);
     expect(screen.getByRole('button', { name: 'Pay, coming soon' })).toBeDisabled();
   });
 
   it('says when the total is incomplete', async () => {
     await show(<CheckoutRoute />, { products: withUnpriced });
-    expect(screen.getByText('Priced items total')).toBeOnTheScreen();
+    expect(screen.getByText('Priced items subtotal')).toBeOnTheScreen();
     expect(screen.getByText('Price unavailable')).toBeOnTheScreen();
   });
 

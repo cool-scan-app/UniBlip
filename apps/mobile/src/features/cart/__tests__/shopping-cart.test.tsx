@@ -43,6 +43,9 @@ const milk: ScannedProduct = {
   price_in_cents: 129,
 };
 
+const euro = (amount: number) =>
+  `${new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amount)} €`;
+
 const unknownBarcode = '4006381333931';
 const failingBarcode = '5901234123457';
 
@@ -295,6 +298,12 @@ async function press(name: string) {
   });
 }
 
+function expectCartCount(count: number) {
+  expect(screen.getByLabelText('Open cart').props.accessibilityValue).toEqual({
+    text: `${count} ${count === 1 ? 'item' : 'items'}`,
+  });
+}
+
 describe('#27 cart screen', () => {
   it('opens the cart from Home', async () => {
     await render(<TestApp route="home" />);
@@ -314,6 +323,19 @@ describe('#27 cart screen', () => {
 
     expect(router.push).toHaveBeenCalledWith('/scan');
   });
+
+  it('opens scanner guidance from an empty cart without a store', async () => {
+    await render(
+      <ActiveStoreProvider>
+        <CartProvider>
+          <CartRoute />
+        </CartProvider>
+      </ActiveStoreProvider>,
+    );
+    expect(screen.getByText('Choose a store before scanning.')).toBeOnTheScreen();
+    await press('Start Scanning');
+    expect(router.push).toHaveBeenCalledWith('/scan');
+  });
 });
 
 describe('#28 barcode-to-cart integration', () => {
@@ -328,14 +350,10 @@ describe('#28 barcode-to-cart integration', () => {
 
     await app.rerender(<TestApp route="cart" />);
 
-    const euro = (amount: number) =>
-      new Intl.NumberFormat(undefined, { style: 'currency', currency: 'EUR' }).format(amount);
-
-    expect(screen.getAllByText('Milk 1 L')).toHaveLength(1);
-    expect(screen.getByText('Valio')).toBeOnTheScreen();
-    expect(screen.getByText(`Barcode ${milk.barcode}`)).toBeOnTheScreen();
+    expect(screen.getByText('Valio Milk 1 L')).toBeOnTheScreen();
+    expect(screen.queryByText(`Barcode ${milk.barcode}`)).toBeNull();
     // Line total plus the unit price when there is more than one.
-    expect(screen.getByText(euro(2.58))).toBeOnTheScreen();
+    expect(screen.getAllByText(euro(2.58))).toHaveLength(2);
     expect(screen.getByText(`2 × ${euro(1.29)}`)).toBeOnTheScreen();
     expect(screen.getByLabelText('Quantity 2')).toBeOnTheScreen();
 
@@ -360,7 +378,7 @@ describe('#28 barcode-to-cart integration', () => {
 
     await app.rerender(<TestApp route="cart" />);
 
-    expect(screen.getAllByText('Milk 1 L')).toHaveLength(1);
+    expect(screen.getByText('Valio Milk 1 L')).toBeOnTheScreen();
     expect(screen.getByLabelText('Quantity 1')).toBeOnTheScreen();
   });
 });
@@ -374,12 +392,10 @@ describe('#29 cart quantity and removal', () => {
   }
 
   function expectSubtotal(amount: number) {
-    const formatted = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(amount);
+    const formatted = euro(amount);
 
-    expect(screen.getByText(`Subtotal ${formatted}`)).toBeOnTheScreen();
+    expect(screen.getByText('Total')).toBeOnTheScreen();
+    expect(screen.getByTestId('cart-total')).toHaveTextContent(formatted);
   }
 
   it('updates the quantity, item count, and subtotal, and stops at one', async () => {
@@ -394,13 +410,13 @@ describe('#29 cart quantity and removal', () => {
     await press(increase);
 
     expect(screen.getByLabelText('Quantity 2')).toBeOnTheScreen();
-    expect(screen.getByText('2 items')).toBeOnTheScreen();
+    expectCartCount(2);
     expectSubtotal(2.58);
 
     await press(decrease);
 
     expect(screen.getByLabelText('Quantity 1')).toBeOnTheScreen();
-    expect(screen.getByText('1 item')).toBeOnTheScreen();
+    expectCartCount(1);
     expectSubtotal(1.29);
     expect(screen.getByRole('button', { name: decrease })).toBeDisabled();
   });
@@ -410,7 +426,7 @@ describe('#29 cart quantity and removal', () => {
 
     await press(`Remove ${milk.name}`);
 
-    expect(screen.queryByText(milk.name)).toBeNull();
+    expect(screen.queryByText('Valio Milk 1 L')).toBeNull();
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
     expect(screen.queryByRole('button', { name: 'Clear cart' })).toBeNull();
   });
@@ -433,9 +449,9 @@ describe('#29 cart quantity and removal', () => {
     await press('Clear cart');
     await press('Remove all items');
 
-    expect(screen.queryByText(milk.name)).toBeNull();
+    expect(screen.queryByText('Valio Milk 1 L')).toBeNull();
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
-    expect(screen.queryByText(/^Subtotal /)).toBeNull();
+    expect(screen.queryByText('Total')).toBeNull();
   });
 });
 
@@ -551,19 +567,20 @@ describe('#31 cart summary display', () => {
     await press('Scan milk');
     await app.rerender(<TestApp route="cart" />);
 
-    const subtotal = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(1.29);
+    const subtotal = euro(1.29);
 
-    expect(screen.getByText('1 item')).toBeOnTheScreen();
-    expect(screen.getByText(`Subtotal ${subtotal}`)).toBeOnTheScreen();
+    expectCartCount(1);
+    expect(screen.getByText('Discounts')).toBeOnTheScreen();
+    expect(screen.getByText('-')).toBeOnTheScreen();
+    expect(screen.getByText('Total')).toBeOnTheScreen();
+    expect(screen.getByTestId('cart-total')).toHaveTextContent(subtotal);
+    expect(screen.getByRole('button', { name: 'Checkout' })).toBeEnabled();
 
     await press(`Remove ${milk.name}`);
 
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
-    expect(screen.getByText('0 items')).toBeOnTheScreen();
-    expect(screen.queryByText(/^Subtotal/)).toBeNull();
+    expectCartCount(0);
+    expect(screen.queryByText('Total')).toBeNull();
   });
 });
 
@@ -582,16 +599,41 @@ describe('#26 multi-item cart and Checkout readiness', () => {
   }
 
   function expectDisplayedTotals(itemCount: number, amount: number) {
-    const subtotal = new Intl.NumberFormat(undefined, {
-      style: 'currency',
-      currency: 'EUR',
-    }).format(amount);
+    const subtotal = euro(amount);
 
-    expect(
-      screen.getByText(`${itemCount} ${itemCount === 1 ? 'item' : 'items'}`),
-    ).toBeOnTheScreen();
-    expect(screen.getByText(`Subtotal ${subtotal}`)).toBeOnTheScreen();
+    expectCartCount(itemCount);
+    expect(screen.getByText('Total')).toBeOnTheScreen();
+    expect(screen.getByTestId('cart-total')).toHaveTextContent(subtotal);
   }
+
+  it('shows a placeholder image for each product in the cart', async () => {
+    const { result } = await renderHook(() => useCart(), {
+      wrapper: CartWithProviders,
+    });
+
+    expect(screen.queryAllByTestId('cart-product-image')).toHaveLength(0);
+    await act(async () => {
+      await result.current.gateway.addScannedProduct(milk);
+      await result.current.gateway.addScannedProduct({ ...chocolate, brand: null });
+    });
+    expect(screen.getAllByTestId('cart-product-image')).toHaveLength(2);
+    expect(screen.getByText('Chocolate bar')).toBeOnTheScreen();
+    await press(`Remove ${milk.name}`);
+    expect(screen.getAllByTestId('cart-product-image')).toHaveLength(1);
+  });
+
+  it('labels the total as a subtotal when an item has no price', async () => {
+    const { result } = await renderHook(() => useCart(), {
+      wrapper: CartWithProviders,
+    });
+    await act(async () => {
+      await result.current.gateway.addScannedProduct(milk);
+      await result.current.gateway.addScannedProduct({ ...chocolate, price_in_cents: null });
+    });
+    expect(screen.getByText('Priced items subtotal')).toBeOnTheScreen();
+    expect(screen.getByText("Some items have no price, so they aren't included.")).toBeOnTheScreen();
+    expect(screen.queryByText('Total')).toBeNull();
+  });
 
   it('exposes the current product lines, quantities, and subtotal through cart mutations', async () => {
     const bar: ScannedProduct = {
@@ -605,7 +647,7 @@ describe('#26 multi-item cart and Checkout readiness', () => {
     expect(result.current.items).toEqual([]);
     expect(result.current.itemCount).toBe(0);
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
-    expect(screen.getByText('0 items')).toBeOnTheScreen();
+    expectCartCount(0);
 
     await act(async () => {
       await result.current.gateway.addScannedProduct(milk);
@@ -635,7 +677,7 @@ describe('#26 multi-item cart and Checkout readiness', () => {
 
     await press(`Remove ${bar.name}`);
 
-    expect(screen.queryByText(bar.name)).toBeNull();
+    expect(screen.queryByText(`Valio ${bar.name}`)).toBeNull();
     expect(result.current.items).toEqual([{ product: milk, quantity: 2 }]);
     expect(result.current.itemCount).toBe(2);
     expectDisplayedTotals(2, 2.58);
@@ -657,7 +699,7 @@ describe('#26 multi-item cart and Checkout readiness', () => {
       hasUnpricedItems: false,
     });
     expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
-    expect(screen.getByText('0 items')).toBeOnTheScreen();
-    expect(screen.queryByText(/^Subtotal /)).toBeNull();
+    expectCartCount(0);
+    expect(screen.queryByText('Total')).toBeNull();
   });
 });

@@ -2,12 +2,13 @@
  * Checkout (#7): review the order before paying. Payment isn't built yet, so
  * the Pay button is grayed out. Nothing here changes the cart.
  */
+import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppNavigation } from '@/components/app-navigation';
+import { BottomNavigation } from '@/components/bottom-navigation';
 import { useCart } from '@/features/cart/cart-gateway';
 import { calculateCartSummary } from '@/features/cart/cart-summary';
 import { formatStoreAddress, isValidStore, useActiveStore } from '@/features/store-selection/active-store';
@@ -62,8 +63,14 @@ export default function CheckoutRoute() {
               }
               renderItem={({ item: { product, quantity } }) => (
                 <View style={[styles.card, styles.row]}>
+                  <Image
+                    source={require('../../assets/images/product-placeholder.svg')}
+                    style={styles.productImage}
+                    contentFit="contain"
+                    accessible={false}
+                  />
                   <View style={styles.product}>
-                    <Text style={styles.strong}>{product.name}</Text>
+                    <Text style={styles.strong}>{product.brand ? `${product.brand} ${product.name}` : product.name}</Text>
                     <Text style={styles.caption}>
                       {product.price_in_cents === null ? `Quantity ${quantity}` : `${quantity} × ${formatPrice(product.price_in_cents)}`}
                     </Text>
@@ -78,7 +85,7 @@ export default function CheckoutRoute() {
             <View style={[styles.card, styles.summary]}>
               <View style={styles.row}>
                 <View style={styles.product}>
-                  <Text style={styles.totalLabel}>{hasUnpricedItems ? 'Priced items total' : 'Total'}</Text>
+                  <Text style={styles.totalLabel}>{hasUnpricedItems ? 'Priced items subtotal' : 'Total'}</Text>
                   <Text style={styles.caption}>
                     {itemCount} {itemCount === 1 ? 'item' : 'items'}
                   </Text>
@@ -101,7 +108,7 @@ export default function CheckoutRoute() {
             </View>
           </>
         )}
-        <AppNavigation />
+        <BottomNavigation />
       </View>
     </SafeAreaView>
   );
@@ -119,8 +126,9 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   header: {
-    minHeight: 72,
+    minHeight: 104,
     paddingHorizontal: 64,
+    paddingVertical: 28,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -138,7 +146,7 @@ const styles = StyleSheet.create({
   },
   title: {
     color: '#111827',
-    fontSize: 32,
+    fontSize: 24,
     fontWeight: '700',
     textAlign: 'center',
   },
@@ -161,6 +169,11 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
+  },
+  productImage: {
+    width: 56,
+    height: 56,
+    borderRadius: 12,
   },
   product: {
     flex: 1,
@@ -188,16 +201,17 @@ const styles = StyleSheet.create({
   summary: {
     marginHorizontal: 24,
     gap: 12,
+    borderRadius: 20,
   },
   totalLabel: {
-    color: '#111827',
-    fontSize: 18,
-    fontWeight: '700',
+    color: '#3A506B',
+    fontSize: 16,
+    fontWeight: '800',
   },
   total: {
-    color: '#111827',
-    fontSize: 24,
-    fontWeight: '700',
+    color: '#3A506B',
+    fontSize: 20,
+    fontWeight: '800',
   },
   primaryButton: {
     minHeight: 48,

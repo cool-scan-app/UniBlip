@@ -1,11 +1,12 @@
 import { Image } from 'expo-image';
 import { router } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
+import { SymbolView } from 'expo-symbols';
 import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useState } from 'react';
 
-import { AppNavigation } from '@/components/app-navigation';
+import { BottomNavigation } from '@/components/bottom-navigation';
 import { useCart, type CartItem } from '@/features/cart/cart-gateway';
 import { calculateCartSummary } from '@/features/cart/cart-summary';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
@@ -17,7 +18,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
     const { activeStore } = useActiveStore();
     const hasStore = isValidStore(activeStore);
 
-    const { itemCount, changeQuantity, removeItem, clearCart } = useCart();
+    const { changeQuantity, removeItem, clearCart } = useCart();
     const [confirmClearStoreId, setConfirmClearStoreId] = useState<string | null>(null);
 
     const storeId = hasStore ? activeStore.id : null;
@@ -26,7 +27,6 @@ function CartProductList({ items }: { items: CartItem[] }) {
 
   return (
     <FlatList
-      style={styles.scroll}
       data={items}
       keyExtractor={({ product }) => product.id}
       contentContainerStyle={[
@@ -35,19 +35,31 @@ function CartProductList({ items }: { items: CartItem[] }) {
       ]}
       renderItem={({ item: { product, quantity } }) => (
         <View style={styles.row}>
+            <Image
+              source={require('../../assets/images/product-placeholder.svg')}
+              style={styles.productImage}
+              contentFit="contain"
+              accessible={false}
+              testID="cart-product-image"
+            />
             <View style={styles.product}>
-            <Text style={styles.productName}>{product.name}</Text>
-            {product.brand ? <Text style={styles.caption}>{product.brand}</Text> : null}
-            <Text style={styles.caption}>Barcode {product.barcode}</Text>
-
-            <View style={styles.cartActions}>
+              <Text style={styles.productName}>
+                {product.brand ? `${product.brand} ${product.name}` : product.name}
+              </Text>
+              {product.price_in_cents !== null && quantity > 1 ? (
+                <Text style={styles.caption}>
+                  {quantity} × {formatPrice(product.price_in_cents)}
+                </Text>
+              ) : null}
+            <View style={styles.quantityActions}>
                 <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Decrease quantity of ${product.name}`}
                 accessibilityState={{ disabled: quantity === 1 }}
                 disabled={quantity === 1}
                 onPress={() => changeQuantity(product.id, -1)}
-                style={[styles.cartAction, quantity === 1 && styles.disabledAction]}>
+                hitSlop={4}
+                style={[styles.quantityAction, quantity === 1 && styles.disabledAction]}>
                 <Text style={styles.cartActionLabel}>−</Text>
                 </Pressable>
 
@@ -61,54 +73,54 @@ function CartProductList({ items }: { items: CartItem[] }) {
                 accessibilityRole="button"
                 accessibilityLabel={`Increase quantity of ${product.name}`}
                 onPress={() => changeQuantity(product.id, 1)}
-                style={styles.cartAction}>
+                hitSlop={4}
+                style={styles.quantityAction}>
                 <Text style={styles.cartActionLabel}>+</Text>
                 </Pressable>
 
-                <Pressable
+            </View>
+            </View>
+            <View style={styles.priceAndRemove}>
+              <View style={styles.priceColumn}>
+                <Text style={product.price_in_cents === null ? styles.caption : styles.price}>
+                  {formatPrice(product.price_in_cents === null ? null : product.price_in_cents * quantity) ??
+                    'Price unavailable'}
+                </Text>
+              </View>
+              <Pressable
                 accessibilityRole="button"
                 accessibilityLabel={`Remove ${product.name}`}
                 onPress={() => removeItem(product.id)}
-                style={styles.cartAction}>
-                <Text style={styles.removeLabel}>Remove</Text>
-                </Pressable>
-            </View>
-            </View>
-
-            <View style={styles.priceColumn}>
-              <Text style={styles.price}>
-                {formatPrice(product.price_in_cents === null ? null : product.price_in_cents * quantity) ??
-                  'Price unavailable'}
-              </Text>
-              {product.price_in_cents !== null && quantity > 1 ? (
-                <Text style={styles.caption}>
-                  {quantity} × {formatPrice(product.price_in_cents)}
-                </Text>
-              ) : null}
+                style={[styles.cartAction, styles.removeButton]}>
+                <SymbolView name={{ ios: 'trash', android: 'delete_outline', web: 'delete_outline' }} size={22} tintColor="#B3261E" />
+              </Pressable>
             </View>
         </View>
         )}
         ListFooterComponent={
         items.length > 0 ? (
-            <View style={styles.cartSummary}>
-            <Text style={styles.productName}>
-                {itemCount} {itemCount === 1 ? 'item' : 'items'}
-            </Text>
+            <View>
+              <View style={styles.cartSummary}>
+                <View style={styles.summaryDetails}>
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.discountLabel}>Discounts</Text>
+                    <Text style={styles.discountValue}>-</Text>
+                  </View>
+                  <View style={styles.summaryDivider} />
+                  <View style={styles.summaryRow}>
+                    <Text style={styles.totalLabel}>{hasUnpricedItems ? 'Priced items subtotal' : 'Total'}</Text>
+                    <Text style={styles.totalValue} testID="cart-total">{formatPrice(subtotalInCents)}</Text>
+                  </View>
+                  {hasUnpricedItems ? (
+                    <Text style={styles.caption}>Some items have no price, so they aren't included.</Text>
+                  ) : null}
+                </View>
+                <Pressable accessibilityRole="button" onPress={() => router.navigate('/checkout')} style={styles.primaryButton}>
+                  <Text style={styles.primaryLabel}>Checkout</Text>
+                </Pressable>
+              </View>
 
-            <Text style={styles.productName}>
-                {hasUnpricedItems ? 'Priced items subtotal' : 'Subtotal'} {formatPrice(subtotalInCents)}
-            </Text>
-            {hasUnpricedItems ? (
-                <Text style={styles.caption}>Some items have no price, so they aren't included.</Text>
-            ) : null}
-
-            <Pressable
-                accessibilityRole="button"
-                onPress={() => router.navigate('/checkout')}
-                style={styles.primaryButton}>
-                <Text style={styles.primaryLabel}>Checkout</Text>
-            </Pressable>
-
+            <View style={styles.clearCartSection}>
             {isConfirmingClear ? (
                 <>
                 <Text style={styles.caption}>Remove all items from this cart?</Text>
@@ -140,6 +152,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
                 </Pressable>
             )}
             </View>
+            </View>
         ) : undefined
         }
       ListEmptyComponent={
@@ -152,24 +165,15 @@ function CartProductList({ items }: { items: CartItem[] }) {
               accessible={false}
             />
             <Text style={styles.emptyTitle}>Your cart is empty</Text>
-            <Text style={styles.caption}>{itemCount} items</Text>
             {!hasStore && (
               <Text style={styles.caption}>Choose a store before scanning.</Text>
             )}
           </View>
           <Pressable
             accessibilityRole="button"
-            onPress={() => {
-              if (hasStore) {
-                router.push('/scan');
-              } else {
-                router.navigate('/');
-              }
-            }}
+            onPress={() => router.push('/scan')}
             style={styles.primaryButton}>
-            <Text style={styles.primaryLabel}>
-              {hasStore ? 'Start Scanning' : 'Return to Home'}
-            </Text>
+            <Text style={styles.primaryLabel}>Start Scanning</Text>
           </Pressable>
         </View>
       }
@@ -213,7 +217,7 @@ export default function CartRoute() {
             </Text>
         )}
         <CartProductList items={items} />
-        <AppNavigation current="Cart" />
+        <BottomNavigation current="Cart" />
       </View>
     </SafeAreaView>
   );
@@ -231,8 +235,9 @@ const styles = StyleSheet.create({
         alignSelf: 'center',
     },
     header: {
-        minHeight: 72,
+        minHeight: 104,
         paddingHorizontal: 64,
+        paddingVertical: 28,
         alignItems: 'center',
         justifyContent: 'center',
     },
@@ -250,14 +255,12 @@ const styles = StyleSheet.create({
     },
     title: {
         color: '#111827',
-        fontSize: 32,
+        fontSize: 24,
         fontWeight: '700',
         textAlign: 'center',
     },
-    scroll: {
-        flex: 1,
-    },
     list: {
+        flexGrow: 1,
         gap: 12,
         paddingHorizontal: 24,
         paddingTop: 16,
@@ -278,7 +281,18 @@ const styles = StyleSheet.create({
     },
     product: {
         flex: 1,
+        minWidth: 100,
+    },
+    priceAndRemove: {
+        flexDirection: 'row',
+        alignItems: 'center',
         gap: 4,
+        flexShrink: 1,
+    },
+    productImage: {
+        width: 56,
+        height: 56,
+        borderRadius: 12,
     },
     productName: {
         color: '#111827',
@@ -308,7 +322,7 @@ const styles = StyleSheet.create({
         includeFontPadding: false,
     },
     priceColumn: {
-        maxWidth: '40%',
+        flexShrink: 1,
         alignItems: 'flex-end',
         gap: 2,
     },
@@ -319,6 +333,8 @@ const styles = StyleSheet.create({
         textAlign: 'right',
     },
     empty: {
+        flex: 1,
+        justifyContent: 'center',
         gap: 32,
     },
     emptyMessage: {
@@ -359,6 +375,18 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 6,
         },
+    // Never wraps, so − 1 + stays on one line on narrow phones.
+    quantityActions: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        marginLeft: -8,
+    },
+    quantityAction: {
+        width: 36,
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
     cartAction: {
         minWidth: 44,
         minHeight: 44,
@@ -372,6 +400,9 @@ const styles = StyleSheet.create({
         fontSize: 16,
         fontWeight: '600',
     },
+    removeButton: {
+        alignSelf: 'center',
+    },
     disabledAction: {
         opacity: 0.4,
     },
@@ -383,9 +414,49 @@ const styles = StyleSheet.create({
     cartSummary: {
         marginTop: 12,
         padding: 16,
-        gap: 8,
-        borderRadius: 16,
+        gap: 20,
+        borderRadius: 20,
         backgroundColor: '#FFFFFF',
+    },
+    summaryDetails: {
+        marginHorizontal: 10,
+        gap: 10,
+    },
+    summaryRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        gap: 12,
+    },
+    discountLabel: {
+        color: '#3A506B',
+        fontSize: 14,
+        fontWeight: '500',
+    },
+    discountValue: {
+        color: '#3A506B',
+        fontSize: 16,
+        fontWeight: '600',
+    },
+    summaryDivider: {
+        height: 1,
+        backgroundColor: '#E0E8F3',
+    },
+    totalLabel: {
+        flexShrink: 1,
+        color: '#3A506B',
+        fontSize: 16,
+        fontWeight: '800',
+    },
+    totalValue: {
+        flexShrink: 1,
+        color: '#3A506B',
+        fontSize: 20,
+        fontWeight: '800',
+        textAlign: 'right',
+    },
+    clearCartSection: {
+        paddingHorizontal: 8,
     },
 
     cartStore: {

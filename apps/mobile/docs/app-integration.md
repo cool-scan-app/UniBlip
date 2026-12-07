@@ -10,7 +10,7 @@ built on separate branches. This page describes how they work together on
 Home ──"Choose a store"──> Store picker ──GET /stores-addresses──> backend
   │                            │ pick a store → active store (#15), back to Home
   │
-  ├──Scan──(no store)──> hint "Choose a store before scanning" → Store picker
+  ├──Scan──(no store)──> "Select a Store First" → Store picker
   │
   └──Scan──(store)──> Scanner ──GET /stores/:storeId/products/barcode/:barcode──> backend
                          │ found → added to that store's cart, "Added …"
@@ -27,8 +27,10 @@ Home ──"Choose a store"──> Store picker ──GET /stores-addresses─�
 | Scanner (#19–#25) | `features/barcode-scanning/` | See [`barcode-scanning.md`](barcode-scanning.md) |
 | Product model | `features/barcode-scanning/product-catalog.ts` | `ScannedProduct`, `price_in_cents` (`null` = no price) |
 | Cart (#26–#31) | `features/cart/cart-gateway.tsx`, `cart-summary.ts`, route `/cart` | See rules below |
-| Prices | `utils/money.ts` | `formatPrice(cents)`, EUR, device locale |
+| Prices | `utils/money.ts` | `formatPrice(cents)`, locale-formatted amount followed by € |
 | Backend address | `config/integration.ts` | `getApiBaseUrl()` → `http://<your PC>:8000/api/v1` |
+
+Cart product images use a shared placeholder until the catalog provides images.
 
 ### Cart rules (#30)
 
@@ -41,6 +43,9 @@ Home ──"Choose a store"──> Store picker ──GET /stores-addresses─�
 - Totals (#31) are calculated in whole cents, so they are always exact.
   Items without a price show "Price unavailable" and the subtotal says
   "Priced items subtotal".
+- The cart shows a total when all items are priced. Discounts are not yet
+  supported. Checkout opens an order review (`/checkout`); payment isn't built,
+  so its Pay button is disabled.
 - Checkout can later read `useCart().items`, `useCart().itemCount` and
   `calculateCartSummary(items)`.
 

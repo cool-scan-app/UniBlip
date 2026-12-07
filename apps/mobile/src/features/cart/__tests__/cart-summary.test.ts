@@ -1,5 +1,6 @@
 import { describe, expect, it } from '@jest/globals';
 
+import { formatPrice } from '@/utils/money';
 import type { CartItem } from '../cart-gateway';
 import { calculateCartSummary } from '../cart-summary';
 
@@ -18,6 +19,16 @@ function item(id: string, quantity: number, price_in_cents: number | null): Cart
 }
 
 describe('#31 cart summary', () => {
+  it('formats euro prices after the locale-formatted amount', () => {
+    const formatAmount = (value: number) => new Intl.NumberFormat(undefined, {
+      minimumFractionDigits: 2,
+      maximumFractionDigits: 2,
+    }).format(value);
+    expect(formatPrice(129)).toBe(`${formatAmount(1.29)} €`);
+    expect(formatPrice(0)).toBe(`${formatAmount(0)} €`);
+    expect(formatPrice(null)).toBeNull();
+  });
+
   it('multiplies each unit price by its quantity and adds the amounts exactly', () => {
     // 3 × 0.10 + 1 × 0.20 + 2 × 1.29 = 3.08 (would be 3.0800000000000005 with float euros)
     const summary = calculateCartSummary([item('apples', 3, 10), item('pears', 1, 20), item('milk', 2, 129)]);

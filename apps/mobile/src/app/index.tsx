@@ -1,15 +1,11 @@
 import { Image } from 'expo-image';
 import { StatusBar } from 'expo-status-bar';
-import { SymbolView } from 'expo-symbols';
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { AppNavigation } from '@/components/app-navigation';
+import { BottomNavigation } from '@/components/bottom-navigation';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
-
-const STORE_HINT = 'Choose a store before scanning, so we can find products in the right catalog.';
 
 const colors = {
   background: '#F5F7FA',
@@ -20,14 +16,7 @@ const colors = {
 
 export default function HomeScreen() {
   const { activeStore } = useActiveStore();
-  const [showStoreHint, setShowStoreHint] = useState(false);
   const hasStore = isValidStore(activeStore);
-
-  // Scanning needs an active store (#20). Without one, explain why instead.
-  const explainStoreRequired = () => {
-    setShowStoreHint(true);
-    AccessibilityInfo.announceForAccessibility(STORE_HINT);
-  };
 
   const openStorePicker = () => {
     router.push('/store-picker');
@@ -70,20 +59,7 @@ export default function HomeScreen() {
           </Pressable>
         </View>
         <View style={styles.content} />
-        {showStoreHint && !hasStore ? (
-          <Pressable
-            style={styles.storeHint}
-            accessibilityLiveRegion="polite"
-            accessibilityRole="button"
-            accessibilityLabel={`${STORE_HINT} Choose a store`}
-            testID="store-required-hint"
-            onPress={openStorePicker}>
-            <SymbolView name={{ ios: 'storefront', android: 'storefront', web: 'storefront' }} size={22} tintColor={colors.text} />
-            <Text style={styles.storeHintText}>{STORE_HINT}</Text>
-            <Text style={styles.storeHintAction}>Choose</Text>
-          </Pressable>
-        ) : null}
-        <AppNavigation current="Home" onStoreRequired={explainStoreRequired} />
+        <BottomNavigation current="Home" />
       </View>
     </SafeAreaView>
   );
@@ -150,25 +126,5 @@ const styles = StyleSheet.create({
     width: 20,
     height: 20,
     marginLeft: 12,
-  },
-  storeHint: {
-    marginHorizontal: 16,
-    marginBottom: 12,
-    padding: 14,
-    borderRadius: 14,
-    backgroundColor: colors.placeholder,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-  },
-  storeHintText: {
-    flex: 1,
-    color: colors.text,
-    fontSize: 14,
-  },
-  storeHintAction: {
-    color: colors.text,
-    fontSize: 14,
-    fontWeight: '700',
   },
 });

@@ -28,6 +28,7 @@ const icon = (ios: string, material: string) => ({ ios, android: material, web: 
 export function ScanFeedback({ state, storeName, itemCount, onResume, onRetry, onClose }: Props) {
   const view = describe(state, storeName, itemCount, { onResume, onRetry, onClose });
   const announcement = `${view.title}. ${view.message ?? ''}`;
+  const scanning = state.status === 'scanning';
 
   // VoiceOver doesn't honour live regions, so announce status changes explicitly.
   useEffect(() => {
@@ -35,18 +36,18 @@ export function ScanFeedback({ state, storeName, itemCount, onResume, onRetry, o
   }, [state.status, announcement]);
 
   return (
-    <View style={styles.card} accessibilityLiveRegion="polite" testID={`scan-feedback-${state.status}`}>
+    <View style={[styles.card, scanning && styles.scanningCard]} accessibilityLiveRegion="polite" testID={`scan-feedback-${state.status}`}>
       <View style={styles.row}>
-        {view.busy ? (
+        {scanning ? null : view.busy ? (
           <ActivityIndicator color={colors.text} accessibilityLabel="Working" />
         ) : (
           <SymbolView name={view.icon} size={28} tintColor={view.tint} />
         )}
         <View style={styles.texts}>
-          <Text style={styles.title} accessibilityRole="header">
+          <Text style={[styles.title, scanning && styles.scanningText]} accessibilityRole="header">
             {view.title}
           </Text>
-          {view.message ? <Text style={styles.message}>{view.message}</Text> : null}
+          {view.message ? <Text style={[styles.message, scanning && styles.scanningText]}>{view.message}</Text> : null}
         </View>
       </View>
       {view.actions.length > 0 ? (
@@ -146,6 +147,8 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surface,
     gap: 14,
   },
+  scanningCard: { backgroundColor: 'transparent', alignItems: 'center', marginBottom: 0 },
+  scanningText: { color: '#FFFFFF', textAlign: 'center' },
   row: {
     flexDirection: 'row',
     alignItems: 'center',
