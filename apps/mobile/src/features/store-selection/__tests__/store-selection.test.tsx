@@ -42,6 +42,8 @@ function ActiveStoreName({ name }: { name: string }) {
 
 const unusedCartBackend: CartBackend = {
   scanProduct: async () => ({ status: 'not-found' }),
+  setQuantity: async ({ quantity }) => ({ status: 'updated', quantity }),
+  removeProduct: async () => ({ status: 'removed' }),
 };
 
 function Providers({ children, initialStore = null }: { children: ReactNode; initialStore?: Store | null }) {

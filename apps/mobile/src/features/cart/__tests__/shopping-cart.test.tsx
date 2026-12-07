@@ -13,7 +13,7 @@ import {
   type ScannedProduct,
 } from '@/features/barcode-scanning/product-catalog';
 import { useBarcodeScanner } from '@/features/barcode-scanning/use-barcode-scanner';
-import { createLocalCartBackend, type CartBackend } from '@/features/cart/cart-backend';
+import { CartUpdateError, createLocalCartBackend, type CartBackend } from '@/features/cart/cart-backend';
 import { CartAddError, CartProvider, useCart, type CartGateway } from '@/features/cart/cart-gateway';
 import {
   ActiveStoreProvider,
@@ -70,6 +70,9 @@ function backendFor(products: ScannedProduct[]): CartBackend {
 
 const milkBackend = backendFor([milk]);
 
+/** Quantity changes and removals that always succeed, as in the device-only cart. */
+const localCartUpdates = backendFor([]);
+
 /** Scans `product` the way the scanner does: by barcode, in the product's store. */
 function scan(gateway: CartGateway, product: ScannedProduct) {
   return gateway.scanBarcode({ storeId: product.storeId, barcode: product.barcode });
@@ -121,6 +124,8 @@ function retryBackend({ unavailableOnRetry }: { unavailableOnRetry: boolean }): 
       if (chocolateScans === 1) throw new ProductLookupError('Temporary cart failure', 'server');
       return unavailableOnRetry ? { status: 'not-found' } : { status: 'added', product: chocolate };
     },
+    setQuantity: localCartUpdates.setQuantity,
+    removeProduct: localCartUpdates.removeProduct,
   };
 }
 
@@ -133,6 +138,8 @@ describe('#32 cart errors and recovery', () => {
         if (barcode === chocolate.barcode) return { status: 'added', product: { ...chocolate, name: ' ' } };
         return { status: 'added', product: { ...milk, barcode: wrongStoreBarcode, storeId: 'other-store' } };
       }),
+      setQuantity: localCartUpdates.setQuantity,
+      removeProduct: localCartUpdates.removeProduct,
     };
 
     function GatewayCheck() {
@@ -259,10 +266,10 @@ function ScannerControls() {
   );
 }
 
-function TestApp({ route }: { route: 'home' | 'cart' | 'scan' }) {
+function TestApp({ route, backend = milkBackend }: { route: 'home' | 'cart' | 'scan'; backend?: CartBackend }) {
   return (
     <ActiveStoreProvider initialStore={store}>
-      <CartProvider backend={milkBackend}>
+      <CartProvider backend={backend}>
         {route === 'home' && <HomeScreen />}
         {route === 'cart' && <CartRoute />}
         {route === 'scan' && <ScannerControls />}
@@ -421,6 +428,137 @@ describe('#29 cart quantity and removal', () => {
   });
 });
 
+
+describe('cart changes are saved through the backend', () => {
+  /** The milk backend, with quantity changes and removals replaced by mocks. */
+  function serverBackend(overrides: Partial<Pick<CartBackend, 'setQuantity' | 'removeProduct'>>) {
+    const backend = {
+      scanProduct: milkBackend.scanProduct,
+      setQuantity: jest.fn<CartBackend['setQuantity']>(async ({ quantity }) => ({ status: 'updated', quantity })),
+      removeProduct: jest.fn<CartBackend['removeProduct']>(async () => ({ status: 'removed' })),
+    };
+    if (overrides.setQuantity) backend.setQuantity.mockImplementation(overrides.setQuantity);
+    if (overrides.removeProduct) backend.removeProduct.mockImplementation(overrides.removeProduct);
+    return backend;
+  }
+
+  async function openCartWithMilk(backend: CartBackend) {
+    const app = await render(<TestApp route="scan" backend={backend} />);
+    await press('Scan milk');
+    await app.rerender(<TestApp route="cart" backend={backend} />);
+  }
+
+  it('sends the new quantity, and merges taps made while a request is in flight', async () => {
+    let finishFirst: (quantity: number) => void = () => {};
+    const backend = serverBackend({});
+    backend.setQuantity.mockImplementationOnce(
+      () => new Promise((resolve) => (finishFirst = (quantity) => resolve({ status: 'updated', quantity }))),
+    );
+    await openCartWithMilk(backend);
+
+    const increase = `Increase quantity of ${milk.name}`;
+    await press(increase);
+    await press(increase);
+    await press(increase);
+
+    expect(screen.getByLabelText('Quantity 4')).toBeOnTheScreen();
+    expect(backend.setQuantity).toHaveBeenCalledTimes(1);
+    expect(backend.setQuantity).toHaveBeenLastCalledWith(
+      expect.objectContaining({ storeId: store.id, productId: milk.id, quantity: 2 }),
+    );
+
+    await act(async () => finishFirst(2));
+
+    expect(backend.setQuantity).toHaveBeenCalledTimes(2);
+    expect(backend.setQuantity).toHaveBeenLastCalledWith(expect.objectContaining({ quantity: 4 }));
+    expect(screen.getByLabelText('Quantity 4')).toBeOnTheScreen();
+  });
+
+  it('shows the quantity the backend saved', async () => {
+    const backend = serverBackend({ setQuantity: async () => ({ status: 'updated', quantity: 5 }) });
+    await openCartWithMilk(backend);
+
+    await press(`Increase quantity of ${milk.name}`);
+
+    expect(screen.getByLabelText('Quantity 5')).toBeOnTheScreen();
+  });
+
+  it('puts back the saved quantity and shows an error when a change fails', async () => {
+    const backend = serverBackend({
+      setQuantity: async () => {
+        throw new CartUpdateError('Could not reach the cart service.', 'network');
+      },
+    });
+    await openCartWithMilk(backend);
+
+    await press(`Increase quantity of ${milk.name}`);
+
+    expect(screen.getByLabelText('Quantity 1')).toBeOnTheScreen();
+    expect(screen.getByText('Could not reach the cart service.')).toBeOnTheScreen();
+
+    await press('Dismiss error');
+
+    expect(screen.queryByText('Could not reach the cart service.')).toBeNull();
+  });
+
+  it('drops the row when the backend no longer has the product', async () => {
+    const backend = serverBackend({ setQuantity: async () => ({ status: 'not-found' }) });
+    await openCartWithMilk(backend);
+
+    await press(`Increase quantity of ${milk.name}`);
+
+    expect(screen.queryByText(milk.name)).toBeNull();
+    expect(screen.getByText('That product is no longer in your cart.')).toBeOnTheScreen();
+  });
+
+  it('removes the product through the backend', async () => {
+    const backend = serverBackend({});
+    await openCartWithMilk(backend);
+
+    await press(`Remove ${milk.name}`);
+
+    expect(backend.removeProduct).toHaveBeenCalledWith({ storeId: store.id, productId: milk.id });
+    expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
+  });
+
+  it('treats a product that is already gone as removed', async () => {
+    const backend = serverBackend({ removeProduct: async () => ({ status: 'not-found' }) });
+    await openCartWithMilk(backend);
+
+    await press(`Remove ${milk.name}`);
+
+    expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('puts the product back and shows an error when removing fails', async () => {
+    const backend = serverBackend({
+      removeProduct: async () => {
+        throw new CartUpdateError('The cart service returned an error (500).', 'server');
+      },
+    });
+    await openCartWithMilk(backend);
+    await press(`Increase quantity of ${milk.name}`);
+
+    await press(`Remove ${milk.name}`);
+
+    expect(screen.getByText(milk.name)).toBeOnTheScreen();
+    expect(screen.getByLabelText('Quantity 2')).toBeOnTheScreen();
+    expect(screen.getByText('The cart service returned an error (500).')).toBeOnTheScreen();
+  });
+
+  it('removes every product through the backend when the cart is cleared', async () => {
+    const backend = serverBackend({});
+    await openCartWithMilk(backend);
+
+    await press('Clear cart');
+    await press('Remove all items');
+
+    expect(backend.removeProduct).toHaveBeenCalledTimes(1);
+    expect(backend.removeProduct).toHaveBeenCalledWith({ storeId: store.id, productId: milk.id });
+    expect(screen.getByText('Your cart is empty')).toBeOnTheScreen();
+  });
+});
 
 describe('#30 store-scoped cart', () => {
   const secondStore: Store = {

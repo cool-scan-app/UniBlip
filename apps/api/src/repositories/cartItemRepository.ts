@@ -25,7 +25,7 @@ const removeCartItem = async (cartId: string, productId: string, q: Queryable = 
 
     const removedItem = await q.orm.public.CartItem
         .where({ cartId, productId })
-        .first();
+        .delete();
         
         return removedItem;
 }

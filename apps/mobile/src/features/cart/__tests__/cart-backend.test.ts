@@ -3,7 +3,7 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { ProductLookupError } from '@/features/barcode-scanning/product-catalog';
 import { SessionError, type SessionClient } from '@/features/session/session-client';
 
-import { createServerCartBackend } from '../cart-backend';
+import { CartUpdateError, createServerCartBackend } from '../cart-backend';
 
 const MILK = '6408430000159';
 const milk = { id: 'milk', name: 'Milk', brand: 'Valio', barcode: MILK, storeId: 'store 1', price_in_cents: 129 };
@@ -69,5 +69,78 @@ describe('createServerCartBackend', () => {
     controller.abort();
 
     await expect(pending).rejects.toMatchObject({ reason: 'aborted' });
+  });
+
+  it('puts the new quantity for the product in the store cart', async () => {
+    const { session, authedFetch } = sessionReturning(async () =>
+      Response.json({ status: 'updated', productId: 'milk 1', quantity: 3 }),
+    );
+
+    const result = await createServerCartBackend({ session }).setQuantity({
+      storeId: 'store 1',
+      productId: 'milk 1',
+      quantity: 3,
+    });
+
+    expect(result).toEqual({ status: 'updated', quantity: 3 });
+    const [path, init] = authedFetch.mock.calls[0]!;
+    expect(path).toBe('/stores/store%201/cart/items/milk%201');
+    expect(init).toMatchObject({ method: 'PUT', body: JSON.stringify({ quantity: 3 }) });
+  });
+
+  it('refuses to send a quantity below one without calling the server', async () => {
+    const { session, authedFetch } = sessionReturning(async () => Response.json({}));
+
+    await expect(
+      createServerCartBackend({ session }).setQuantity({ storeId: 'store 1', productId: 'milk', quantity: 0 }),
+    ).rejects.toBeInstanceOf(CartUpdateError);
+    expect(authedFetch).not.toHaveBeenCalled();
+  });
+
+  it('deletes the product from the store cart', async () => {
+    const { session, authedFetch } = sessionReturning(async () =>
+      Response.json({ status: 'removed', productId: 'milk 1' }),
+    );
+
+    const result = await createServerCartBackend({ session }).removeProduct({ storeId: 'store 1', productId: 'milk 1' });
+
+    expect(result).toEqual({ status: 'removed' });
+    const [path, init] = authedFetch.mock.calls[0]!;
+    expect(path).toBe('/stores/store%201/cart/items/milk%201');
+    expect(init).toMatchObject({ method: 'DELETE' });
+  });
+
+  it('reports a product that is not in the cart as not found', async () => {
+    const { session } = sessionReturning(async () => Response.json({ error: 'Product not found in cart' }, { status: 404 }));
+    const backend = createServerCartBackend({ session });
+
+    await expect(backend.setQuantity({ storeId: 's', productId: 'milk', quantity: 2 })).resolves.toEqual({
+      status: 'not-found',
+    });
+    await expect(backend.removeProduct({ storeId: 's', productId: 'milk' })).resolves.toEqual({ status: 'not-found' });
+  });
+
+  it.each([
+    ['a server error', async () => Response.json({ error: 'boom' }, { status: 500 }), 'server'],
+    ['a missing endpoint', async () => new Response('Not Found', { status: 404 }), 'server'],
+    ['a rejected quantity', async () => Response.json({ error: 'Invalid quantity' }, { status: 400 }), 'server'],
+    ['a different product', async () => Response.json({ productId: 'bread', quantity: 2 }), 'bad-response'],
+    ['a missing quantity', async () => Response.json({ productId: 'milk' }), 'bad-response'],
+    ['no connection', async () => Promise.reject(new TypeError('Network request failed')), 'network'],
+    ['a session that cannot start', async () => Promise.reject(new SessionError('down', 'server')), 'server'],
+  ] as const)('rejects a quantity change on %s', async (_, respond, reason) => {
+    const { session } = sessionReturning(respond);
+    const error = await createServerCartBackend({ session })
+      .setQuantity({ storeId: 'store 1', productId: 'milk', quantity: 2 })
+      .catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(CartUpdateError);
+    expect(error).toMatchObject({ reason });
+  });
+
+  it('rejects a removal the server could not do', async () => {
+    const { session } = sessionReturning(async () => Response.json({ error: 'boom' }, { status: 500 }));
+    await expect(
+      createServerCartBackend({ session }).removeProduct({ storeId: 'store 1', productId: 'milk' }),
+    ).rejects.toMatchObject({ name: 'CartUpdateError', reason: 'server' });
   });
 });

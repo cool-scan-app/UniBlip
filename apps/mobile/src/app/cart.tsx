@@ -168,7 +168,7 @@ function CartProductList({ items }: { items: CartItem[] }) {
 
 export default function CartRoute() {
     
-    const { items } = useCart();
+    const { items, error, dismissError } = useCart();
     const { activeStore } = useActiveStore();
     const cartStoreName = isValidStore(activeStore) ? activeStore.name : null;
 
@@ -200,6 +200,18 @@ export default function CartRoute() {
             <Text style={styles.cartStore}>
                 Shopping at {cartStoreName}. Items stay in this store’s cart if you switch stores.
             </Text>
+        )}
+        {error && (
+            <View style={styles.errorBanner} accessibilityRole="alert">
+                <Text style={styles.errorText}>{error}</Text>
+                <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Dismiss error"
+                onPress={dismissError}
+                style={styles.cartAction}>
+                <Text style={styles.cartActionLabel}>OK</Text>
+                </Pressable>
+            </View>
         )}
         <CartProductList items={items} />
       </View>
@@ -372,5 +384,20 @@ const styles = StyleSheet.create({
         color: '#4A6380',
         fontSize: 13,
         textAlign: 'center',
+    },
+    errorBanner: {
+        marginHorizontal: 24,
+        marginVertical: 8,
+        padding: 12,
+        borderRadius: 12,
+        backgroundColor: '#FDECEA',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 12,
+    },
+    errorText: {
+        flex: 1,
+        color: '#B3261E',
+        fontSize: 14,
     },
 });

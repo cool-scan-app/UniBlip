@@ -23,7 +23,7 @@ const removeProduct = (sessionId: string, storeId: string, productId: string) =>
 });
 
 const updateProductQuantity = (sessionId: string, storeId: string, productId: string, quantity: number) => db.transaction(async (tx: Tx) => {
-    if (quantity <= 0) return { status: 'invalid_quantity' , productId };
+    
     const cart = await cartRepository.findCart(sessionId, storeId, tx);
     if (!cart) return null;
     const updatedItem = await cartItemRepository.updateItemQuantity(cart.id, productId, quantity, tx);

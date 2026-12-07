@@ -49,15 +49,15 @@ const updateProductQuantity = async (c: Context) => {
     try {
         const session = c.get('session');
         const { quantity } = await c.req.json();
+        if (!(Number.isSafeInteger(quantity) && quantity >= 1)) return c.json({ status: 'invalid_quantity' , productId }, 400);
+        
         const result = await cartService.updateProductQuantity(session.id, storeId, productId, quantity);
-        if (result && result.status === 'invalid_quantity') {
-            return c.json({ error: 'Invalid quantity' }, 400);
-        }
+        
         if (!result) {
             return c.json({ error: 'Product not found in cart' }, 404);
         }
         return c.json(result);
-        
+
     } catch (error) {
         return c.json({ error: 'An error occurred while updating the product quantity', details: error }, 500);
     }
