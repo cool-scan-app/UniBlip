@@ -79,8 +79,10 @@ api.get('/stores/:storeId/address', storeController.getStoreWithAddressById)
 /**
  * Endpoints for store products.
  */
-api.get('/stores/:storeId/products/barcode/:barcode', storeProductController.getStoreProductByBarcode)
+//api.get('/stores/:storeId/products/barcode/:barcode', storeProductController.getStoreProductByBarcode)
 api.post('/stores/:storeId/cart/items', requireSession, cartController.scanProduct)
+api.delete('/stores/:storeId/cart/items/:productId', requireSession, cartController.removeProduct)
+api.put('/stores/:storeId/cart/items/:productId', requireSession, cartController.updateProductQuantity)
 
 /**
  * Endpoints for sessions.
@@ -94,9 +96,9 @@ api.get('/session', requireSession, sessionController.getSession)
 /**
  * Endpoints for cart items.
  */
-api.post('/cart/items', requireSession, cartItemController.addCartItem)
+//api.post('/cart/items', requireSession, cartItemController.addCartItem)
 
-api.delete('/cart/items', requireSession, cartItemController.removeCartItem)
+//api.delete('/cart/items', requireSession, cartItemController.removeCartItem)
 
 /**
  * Export the app.

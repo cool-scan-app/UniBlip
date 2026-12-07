@@ -13,4 +13,23 @@ const scanProduct = (sessionId: string, storeId: string, barcode: string) => db.
     return { status: 'added', product, quantity: item.quantity } as const
 });
 
-export { scanProduct }
+const removeProduct = (sessionId: string, storeId: string, productId: string) => db.transaction(async (tx: Tx) => {
+    const cart = await cartRepository.findCart(sessionId, storeId, tx);
+    if (!cart) return null;
+    const item = await cartItemRepository.removeCartItem(cart.id, productId, tx);
+    if (!item) return null;
+
+    return { status: 'removed', productId, quantity: item.quantity } as const
+});
+
+const updateProductQuantity = (sessionId: string, storeId: string, productId: string, quantity: number) => db.transaction(async (tx: Tx) => {
+    if (quantity <= 0) return { status: 'invalid_quantity' , productId };
+    const cart = await cartRepository.findCart(sessionId, storeId, tx);
+    if (!cart) return null;
+    const updatedItem = await cartItemRepository.updateItemQuantity(cart.id, productId, quantity, tx);
+    if (!updatedItem) return null;
+
+    return { status: 'updated', productId, quantity: updatedItem.quantity } as const
+});
+
+export { scanProduct, removeProduct, updateProductQuantity }

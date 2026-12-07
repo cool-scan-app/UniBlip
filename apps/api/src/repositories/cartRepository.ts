@@ -17,4 +17,12 @@ const findOrCreateCart = async (sessionId: string, storeId: string, q: Queryable
     return cart;
 }
 
-export { findOrCreateCart };
+const findCart = async (sessionId: string, storeId: string, q: Queryable = db) => {
+    const cart = await q.orm.public.Cart
+    .where({ sessionId, storeId })
+    .first()
+    
+    return cart;
+}
+
+export { findOrCreateCart, findCart };
