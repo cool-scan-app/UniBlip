@@ -12,7 +12,8 @@ Home ──"Choose a store"──> Store picker ──GET /stores-addresses─�
   │
   ├──Scan──(no store)──> hint "Choose a store before scanning" → Store picker
   │
-  └──Scan──(store)──> Scanner ──GET /stores/:storeId/products/barcode/:barcode──> backend
+  └──Scan──(store)──> Scanner ──POST /stores/:storeId/cart/items { barcode }──> backend
+                         │ (first scan: POST /session; token kept in expo-secure-store)
                          │ found → added to that store's cart, "Added …"
                          │ not found / QR / error → message, cart untouched
                          ▼
@@ -26,6 +27,8 @@ Home ──"Choose a store"──> Store picker ──GET /stores-addresses─�
 | Store list API | `features/store-selection/store-api.ts` | `GET {api}/stores-addresses`, 8 s timeout |
 | Scanner (#19–#25) | `features/barcode-scanning/` | See [`barcode-scanning.md`](barcode-scanning.md) |
 | Product model | `features/barcode-scanning/product-catalog.ts` | `ScannedProduct`, `price_in_cents` (`null` = no price) |
+| Session | `features/session/` | Started lazily on the first scan; token in expo-secure-store (localStorage on web); 401 → new session, retried once; checked with `GET /session` on start-up and on return to the foreground |
+| Cart backend | `features/cart/cart-backend.ts` | `POST /stores/:storeId/cart/items` per scan, or the demo catalog with `EXPO_PUBLIC_CATALOG_SOURCE=mock` |
 | Cart (#26–#31) | `features/cart/cart-gateway.tsx`, `cart-summary.ts`, route `/cart` | See rules below |
 | Prices | `utils/money.ts` | `formatPrice(cents)`, EUR, device locale |
 | Backend address | `config/integration.ts` | `getApiBaseUrl()` → `http://<your PC>:8000/api/v1` |

@@ -13,7 +13,6 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { ActivityIndicator, AppState, Linking, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { createProductCatalog } from '@/config/integration';
 import { useCart } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
 
@@ -34,9 +33,8 @@ export function BarcodeScannerScreen({ store }: { store: Store }) {
   const [cameraAvailable, setCameraAvailable] = useState<boolean | null>(Platform.OS === 'web' ? null : true);
   const [cameraError, setCameraError] = useState<string | null>(null);
 
-  const [catalog] = useState(createProductCatalog);
   const { gateway, itemCount } = useCart();
-  const scanner = useBarcodeScanner({ store, catalog, cart: gateway });
+  const scanner = useBarcodeScanner({ store, cart: gateway });
 
   // Only the web can reliably tell us up front whether a camera exists.
   useEffect(() => {

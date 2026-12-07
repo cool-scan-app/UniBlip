@@ -1,6 +1,7 @@
 /**
- * Connects camera detections -> normalisation -> catalog lookup -> cart handoff
- * (issues #22, #23, #25). UI-agnostic: the screen renders `state` and wires
+ * Connects camera detections -> normalisation -> cart scan (issues #22, #23, #25).
+ * The cart gateway looks the barcode up in the store and adds it in one step
+ * (`POST /stores/:storeId/cart/items` with the real API). UI-agnostic: the screen renders `state` and wires
  * `onBarcodeScanned` to <CameraView>.
  */
 import { useEffect, useReducer, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { CartAddError, type CartGateway } from '@/features/cart/cart-gateway';
 import type { Store } from '@/features/store-selection/active-store';
 
 import { detectionKey, normalizeBarcode } from './barcode';
-import { parseProduct, ProductLookupError, type ProductCatalog, type ScannedProduct } from './product-catalog';
+import { ProductLookupError } from './product-catalog';
 import {
   AUTO_RESUME_MS,
   createDuplicateGate,
@@ -25,7 +26,6 @@ export type BarcodeDetection = { type: string; data: string };
 
 type Options = {
   store: Store;
-  catalog: ProductCatalog;
   cart: CartGateway;
   cooldownMs?: number;
   /** How many identical camera reads confirm a barcode. */
@@ -34,7 +34,7 @@ type Options = {
   now?: () => number;
 };
 
-export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, requiredReads = 2, now = Date.now }: Options) {
+export function useBarcodeScanner({ store, cart, cooldownMs = 3000, requiredReads = 2, now = Date.now }: Options) {
   const [state, dispatch] = useReducer(scanReducer, initialScanState);
 
   // Synchronous lock: the camera can fire several callbacks before React
@@ -58,30 +58,10 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, req
     return confirmerRef.current;
   }
 
-  // Cancel any pending lookup when the scanner closes.
+  // Cancel any pending scan request when the scanner closes.
   useEffect(() => () => abortRef.current?.abort(), []);
 
- async function addToCart(product: ScannedProduct) {
-    dispatch({ type: 'cart-add-started', product });
-
-    try {
-      await cart.addScannedProduct(product);
-      addedForCurrentScanRef.current = true;
-      dispatch({ type: 'cart-add-succeeded' });
-    } catch (error) {
-      const detail =
-        error instanceof CartAddError
-          ? error.message
-          : 'The product could not be added. Please try again.';
-
-      dispatch({
-        type: 'cart-add-failed',
-        message: `${detail} Your cart is unchanged.`,
-      });
-    }
-  }
-  
-  async function lookUp(barcode: string) {
+  async function scanIntoCart(barcode: string) {
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
@@ -93,30 +73,24 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, req
     try {
       let result;
       try {
-        result = await catalog.lookup({ storeId, barcode, signal: controller.signal });
+        result = await cart.scanBarcode({ storeId, barcode, signal: controller.signal });
       } catch (error) {
         if (!controller.signal.aborted) {
           dispatch({ type: 'lookup-failed', message: messageFor(error, 'Something went wrong while looking up the product.') });
         }
         return;
       }
+      if (result.status === 'added') addedForCurrentScanRef.current = true;
       if (controller.signal.aborted) return;
 
       if (result.status === 'not-found') {
         dispatch({ type: 'lookup-not-found' });
         return;
       }
-      const product = parseProduct(result.product);
 
-      if (!product || product.storeId !== storeId || product.barcode !== barcode) {
-        dispatch({
-          type: 'lookup-failed',
-          message: 'The store returned incomplete or mismatched product details.',
-        });
-        return;
-      }
-
-      await addToCart(product);
+      // The gateway has already added the product, so go straight to "added".
+      dispatch({ type: 'cart-add-started', product: result.product });
+      dispatch({ type: 'cart-add-succeeded' });
     } finally {
       inFlightRef.current = false;
     }
@@ -159,7 +133,7 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, req
       dispatch({ type: 'unsupported-detected', reason: barcode.reason, barcodeType: detection.type });
       return;
     }
-    void lookUp(barcode.gtin);
+    void scanIntoCart(barcode.gtin);
   }
 
   /**
@@ -180,9 +154,9 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, req
     if (inFlightRef.current || addedForCurrentScanRef.current) return;
 
     if (state.status === 'lookup-failed') {
-      void lookUp(state.barcode);
+      void scanIntoCart(state.barcode);
     } else if (state.status === 'cart-failed') {
-      void lookUp(state.product.barcode);
+      void scanIntoCart(state.product.barcode);
     }
   }
 
@@ -210,6 +184,7 @@ export function useBarcodeScanner({ store, catalog, cart, cooldownMs = 3000, req
 }
 
 function messageFor(error: unknown, fallback: string): string {
+  if (error instanceof CartAddError) return error.message;
   if (error instanceof ProductLookupError) {
     switch (error.reason) {
       case 'network':

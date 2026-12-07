@@ -2,18 +2,19 @@ import { describe, expect, it, jest } from '@jest/globals';
 import { act, fireEvent, render, screen, renderHook } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Pressable, Text, } from 'react-native';
-import {useMemo, type ReactNode} from 'react';
+import type { ReactNode } from 'react';
 import { ScanFeedback } from '@/features/barcode-scanning/components/scan-feedback';
 
 import { calculateCartSummary } from '@/features/cart/cart-summary';
 import CartRoute from '@/app/cart';
 import HomeScreen from '@/app/index';
-import type {
-  ProductCatalog,
-  ScannedProduct,
+import {
+  ProductLookupError,
+  type ScannedProduct,
 } from '@/features/barcode-scanning/product-catalog';
 import { useBarcodeScanner } from '@/features/barcode-scanning/use-barcode-scanner';
-import { CartAddError, CartProvider, useCart } from '@/features/cart/cart-gateway';
+import { createLocalCartBackend, type CartBackend } from '@/features/cart/cart-backend';
+import { CartAddError, CartProvider, useCart, type CartGateway } from '@/features/cart/cart-gateway';
 import {
   ActiveStoreProvider,
   useActiveStore,
@@ -46,18 +47,6 @@ const milk: ScannedProduct = {
 const unknownBarcode = '4006381333931';
 const failingBarcode = '5901234123457';
 
-const catalog: ProductCatalog = {
-  async lookup({ barcode }) {
-    if (barcode === failingBarcode) {
-      throw new Error('Catalog unavailable');
-    }
-
-    return barcode === milk.barcode
-      ? { status: 'found', product: milk }
-      : { status: 'not-found' };
-  },
-};
-
 const chocolate: ScannedProduct = {
   ...milk,
   id: 'chocolate',
@@ -65,25 +54,30 @@ const chocolate: ScannedProduct = {
   barcode: '4006381333931',
 };
 
-function Task32Scanner({
-  catalog,
-  addProduct,
-}: {
-  catalog: ProductCatalog;
-  addProduct: (product: ScannedProduct) => Promise<void>;
-}) {
-  const { gateway, items, itemCount } = useCart();
-  const scanner = useBarcodeScanner({
-    store,
-    catalog,
-    cart: {
-      addScannedProduct(product) {
-        return product.id === chocolate.id
-          ? addProduct(product)
-          : gateway.addScannedProduct(product);
-      },
+/** A device-only cart whose catalog sells `products` in every store. */
+function backendFor(products: ScannedProduct[]): CartBackend {
+  return createLocalCartBackend({
+    async lookup({ storeId, barcode }) {
+      if (barcode === failingBarcode) {
+        throw new Error('Catalog unavailable');
+      }
+
+      const product = products.find((p) => p.barcode === barcode);
+      return product ? { status: 'found', product: { ...product, storeId } } : { status: 'not-found' };
     },
   });
+}
+
+const milkBackend = backendFor([milk]);
+
+/** Scans `product` the way the scanner does: by barcode, in the product's store. */
+function scan(gateway: CartGateway, product: ScannedProduct) {
+  return gateway.scanBarcode({ storeId: product.storeId, barcode: product.barcode });
+}
+
+function RetryScanner() {
+  const { items, itemCount, gateway } = useCart();
+  const scanner = useBarcodeScanner({ store, cart: gateway });
 
   return (
     <>
@@ -115,48 +109,32 @@ function Task32Scanner({
   );
 }
 
-function Task32App({ unavailableOnRetry }: { unavailableOnRetry: boolean }) {
-  const { gateway } = useCart();
-  const catalog: ProductCatalog = {
-    async lookup({ barcode }) {
-      return {
-        status: 'found',
-        product: barcode === milk.barcode ? milk : chocolate,
-      };
+/** Milk always works; the first chocolate scan fails, the retry adds it or finds nothing. */
+function retryBackend({ unavailableOnRetry }: { unavailableOnRetry: boolean }): CartBackend {
+  let chocolateScans = 0;
+
+  return {
+    async scanProduct({ barcode }) {
+      if (barcode === milk.barcode) return { status: 'added', product: milk };
+
+      chocolateScans += 1;
+      if (chocolateScans === 1) throw new ProductLookupError('Temporary cart failure', 'server');
+      return unavailableOnRetry ? { status: 'not-found' } : { status: 'added', product: chocolate };
     },
   };
-
-  // Keep the mock's call history across cart provider renders.
-  const retryCatalog = useMemo<ProductCatalog>(() => {
-    let chocolateLookups = 0;
-
-    return {
-      async lookup({ barcode }) {
-        if (barcode === milk.barcode) return { status: 'found', product: milk };
-
-        chocolateLookups += 1;
-        return unavailableOnRetry && chocolateLookups > 1
-          ? { status: 'not-found' }
-          : { status: 'found', product: chocolate };
-      },
-    };
-  }, [unavailableOnRetry]);
-
-  const addProduct = useMemo(() => {
-    let attempts = 0;
-
-    return async (product: ScannedProduct) => {
-      attempts += 1;
-      if (attempts === 1) throw new Error('Temporary cart failure');
-      await gateway.addScannedProduct(product);
-    };
-  }, [gateway]);
-
-  return <Task32Scanner catalog={retryCatalog} addProduct={addProduct} />;
 }
 
 describe('#32 cart errors and recovery', () => {
   it('rejects invalid and wrong-store products without changing an existing item', async () => {
+    const wrongStoreBarcode = '96385074';
+    const backend: CartBackend = {
+      scanProduct: jest.fn<CartBackend['scanProduct']>(async ({ barcode }) => {
+        if (barcode === milk.barcode) return { status: 'added', product: milk };
+        if (barcode === chocolate.barcode) return { status: 'added', product: { ...chocolate, name: ' ' } };
+        return { status: 'added', product: { ...milk, barcode: wrongStoreBarcode, storeId: 'other-store' } };
+      }),
+    };
+
     function GatewayCheck() {
       const { gateway, items } = useCart();
 
@@ -165,15 +143,18 @@ describe('#32 cart errors and recovery', () => {
           <Pressable
             accessibilityRole="button"
             onPress={async () => {
-              await gateway.addScannedProduct(milk);
+              await scan(gateway, milk);
+
+              await expect(scan(gateway, chocolate)).rejects.toThrow(ProductLookupError);
 
               await expect(
-                gateway.addScannedProduct({ ...milk, name: ' ' }),
+                gateway.scanBarcode({ storeId: store.id, barcode: wrongStoreBarcode }),
+              ).rejects.toThrow('The store returned incomplete or mismatched product details.');
+
+              // A scan for a store other than the selected one is never sent.
+              await expect(
+                gateway.scanBarcode({ storeId: 'other-store', barcode: milk.barcode }),
               ).rejects.toThrow(CartAddError);
-
-              await expect(
-                gateway.addScannedProduct({ ...milk, storeId: 'other-store' }),
-              ).rejects.toThrow('This product is unavailable at the selected store.');
             }}>
             <Text>Check cart validation</Text>
           </Pressable>
@@ -187,7 +168,7 @@ describe('#32 cart errors and recovery', () => {
 
     await render(
       <ActiveStoreProvider initialStore={store}>
-        <CartProvider>
+        <CartProvider backend={backend}>
           <GatewayCheck />
         </CartProvider>
       </ActiveStoreProvider>,
@@ -196,6 +177,7 @@ describe('#32 cart errors and recovery', () => {
     await press('Check cart validation');
 
     expect(screen.getByText('Cart: Milk 1 L × 1')).toBeOnTheScreen();
+    expect(backend.scanProduct).toHaveBeenCalledTimes(3);
   });
 
   it.each([
@@ -207,8 +189,8 @@ describe('#32 cart errors and recovery', () => {
   }) => {
     await render(
       <ActiveStoreProvider initialStore={store}>
-        <CartProvider>
-          <Task32App unavailableOnRetry={unavailableOnRetry} />
+        <CartProvider backend={retryBackend({ unavailableOnRetry })}>
+          <RetryScanner />
         </CartProvider>
       </ActiveStoreProvider>,
     );
@@ -219,8 +201,8 @@ describe('#32 cart errors and recovery', () => {
     await press('Scan next');
     await press('Scan chocolate');
 
-    expect(screen.getByText("Couldn't add Chocolate bar")).toBeOnTheScreen();
-    expect(screen.getByText(/Your cart is unchanged/)).toBeOnTheScreen();
+    expect(screen.getByText("Couldn't look up the product")).toBeOnTheScreen();
+    expect(screen.getByText(/Nothing was added to your cart/)).toBeOnTheScreen();
     expect(screen.queryByText(/^Cart: Chocolate bar/)).toBeNull();
 
     await press('Try again');
@@ -238,7 +220,7 @@ describe('#32 cart errors and recovery', () => {
 
 function ScannerControls() {
   const { gateway } = useCart();
-  const scanner = useBarcodeScanner({ store, catalog, cart: gateway });
+  const scanner = useBarcodeScanner({ store, cart: gateway });
 
     return (
     <>
@@ -280,7 +262,7 @@ function ScannerControls() {
 function TestApp({ route }: { route: 'home' | 'cart' | 'scan' }) {
   return (
     <ActiveStoreProvider initialStore={store}>
-      <CartProvider>
+      <CartProvider backend={milkBackend}>
         {route === 'home' && <HomeScreen />}
         {route === 'cart' && <CartRoute />}
         {route === 'scan' && <ScannerControls />}
@@ -455,7 +437,7 @@ describe('#30 store-scoped cart', () => {
   function CartTestProviders({ children }: { children: ReactNode }) {
     return (
       <ActiveStoreProvider initialStore={store}>
-        <CartProvider>{children}</CartProvider>
+        <CartProvider backend={milkBackend}>{children}</CartProvider>
       </ActiveStoreProvider>
     );
   }
@@ -476,8 +458,8 @@ describe('#30 store-scoped cart', () => {
     const { result } = await setupCart();
 
     await act(async () => {
-      await result.current.cart.gateway.addScannedProduct(milk);
-      await result.current.cart.gateway.addScannedProduct(milk);
+      await scan(result.current.cart.gateway, milk);
+      await scan(result.current.cart.gateway, milk);
     });
 
     expect(result.current.cart.items).toMatchObject([
@@ -494,10 +476,10 @@ describe('#30 store-scoped cart', () => {
 
     await act(async () => {
       await expect(
-        result.current.cart.gateway.addScannedProduct(milk),
+        scan(result.current.cart.gateway, milk),
       ).rejects.toThrow(CartAddError);
 
-      await result.current.cart.gateway.addScannedProduct(secondStoreMilk);
+      await scan(result.current.cart.gateway, secondStoreMilk);
     });
 
     expect(result.current.cart.items).toMatchObject([
@@ -528,7 +510,7 @@ describe('#30 store-scoped cart', () => {
     });
 
     await act(async () => {
-      await expect(oldGateway.addScannedProduct(milk)).rejects.toThrow(
+      await expect(scan(oldGateway, milk)).rejects.toThrow(
         'The selected store changed. Scan the product again.',
       );
     });
@@ -536,7 +518,7 @@ describe('#30 store-scoped cart', () => {
     expect(result.current.cart.items).toEqual([]);
 
     await act(async () => {
-      await result.current.cart.gateway.addScannedProduct(milk);
+      await scan(result.current.cart.gateway, milk);
     });
 
     expect(result.current.cart.itemCount).toBe(1);
@@ -570,10 +552,16 @@ describe('#31 cart summary display', () => {
 
 
 describe('#26 multi-item cart and Checkout readiness', () => {
+  const bar: ScannedProduct = {
+    ...chocolate,
+    price_in_cents: 249,
+  };
+  const milkAndBarBackend = backendFor([milk, bar]);
+
   function CartWithProviders({ children }: { children: ReactNode }) {
     return (
       <ActiveStoreProvider initialStore={store}>
-        <CartProvider>
+        <CartProvider backend={milkAndBarBackend}>
           {children}
           <CartRoute />
         </CartProvider>
@@ -594,10 +582,6 @@ describe('#26 multi-item cart and Checkout readiness', () => {
   }
 
   it('exposes the current product lines, quantities, and subtotal through cart mutations', async () => {
-    const bar: ScannedProduct = {
-      ...chocolate,
-      price_in_cents: 249,
-    };
     const { result } = await renderHook(() => useCart(), {
       wrapper: CartWithProviders,
     });
@@ -608,8 +592,8 @@ describe('#26 multi-item cart and Checkout readiness', () => {
     expect(screen.getByText('0 items')).toBeOnTheScreen();
 
     await act(async () => {
-      await result.current.gateway.addScannedProduct(milk);
-      await result.current.gateway.addScannedProduct(bar);
+      await scan(result.current.gateway, milk);
+      await scan(result.current.gateway, bar);
     });
 
     expect(result.current.items).toEqual([
@@ -642,7 +626,7 @@ describe('#26 multi-item cart and Checkout readiness', () => {
 
     // Restore a second row so clearing exercises a multi-item cart.
     await act(async () => {
-      await result.current.gateway.addScannedProduct(bar);
+      await scan(result.current.gateway, bar);
     });
     expect(result.current.items).toHaveLength(2);
 

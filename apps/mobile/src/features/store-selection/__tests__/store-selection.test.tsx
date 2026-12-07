@@ -4,6 +4,7 @@ import { router } from 'expo-router';
 import type { ReactNode } from 'react';
 
 import HomeScreen from '@/app/index';
+import type { CartBackend } from '@/features/cart/cart-backend';
 import { CartProvider } from '@/features/cart/cart-gateway';
 
 import { ActiveStoreProvider, formatStoreAddress, isValidStore, useActiveStore, type Store } from '../active-store';
@@ -39,10 +40,14 @@ function ActiveStoreName({ name }: { name: string }) {
   return <Text testID="active-store">{name}</Text>;
 }
 
+const unusedCartBackend: CartBackend = {
+  scanProduct: async () => ({ status: 'not-found' }),
+};
+
 function Providers({ children, initialStore = null }: { children: ReactNode; initialStore?: Store | null }) {
   return (
     <ActiveStoreProvider initialStore={initialStore}>
-      <CartProvider>
+      <CartProvider backend={unusedCartBackend}>
         {children}
         <ActiveStoreProbe />
       </CartProvider>

@@ -8,18 +8,31 @@
  *  - Scanning a product that is already in the cart adds 1 to its quantity.
  *  - Quantities are whole numbers ≥ 1; "−" stops at 1, "Remove" deletes the row.
  *
- * The cart lives in memory for the app session. A server-side cart
- * (`cart-server-endpoints` branch) can replace the internals later; the scanner
- * only uses `gateway.addScannedProduct`, the cart screen only uses `useCart()`.
+ * A scan goes through the `CartBackend` (`cart-backend.ts`): with the real API
+ * that is `POST /stores/:storeId/cart/items`, which looks the barcode up and
+ * adds it to the session's server cart in one request. The list shown in the
+ * app is still kept on the device: "−", "Remove" and "Clear cart" have no
+ * server endpoint yet, so the local quantity is increased by one per scan
+ * rather than replaced by the server's quantity.
+ *
+ * The scanner only uses `gateway.scanBarcode`, the cart screen only uses `useCart()`.
  */
 import { createContext, use, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { parseProduct, type ScannedProduct } from '@/features/barcode-scanning/product-catalog';
+import { parseProduct, ProductLookupError, type ScannedProduct } from '@/features/barcode-scanning/product-catalog';
 import { isValidStore, useActiveStore } from '@/features/store-selection/active-store';
 
+import type { CartBackend, CartScanRequest } from './cart-backend';
+
+export type CartGatewayScanResult = { status: 'added'; product: ScannedProduct } | { status: 'not-found' };
+
 export interface CartGateway {
-  /** Adds one unit of a validated product. Rejects if the cart refused it. */
-  addScannedProduct(product: ScannedProduct): Promise<void>;
+  /**
+   * Adds one unit of the product with this barcode to the selected store's cart.
+   * Rejects with `CartAddError` when the cart refused the scan before anything
+   * was sent, or `ProductLookupError` when the lookup/addition failed.
+   */
+  scanBarcode(request: CartScanRequest): Promise<CartGatewayScanResult>;
 }
 
 export type CartItem = {
@@ -39,7 +52,7 @@ type CartContextValue = {
 
 const CartContext = createContext<CartContextValue | null>(null);
 
-export function CartProvider({ children }: { children: ReactNode }) {
+export function CartProvider({ backend, children }: { backend: CartBackend; children: ReactNode }) {
   const {activeStore} = useActiveStore();
   const storeId = isValidStore(activeStore) ? activeStore.id : null;
   const [itemsByProduct, setItemsByProduct] = useState<Record<string, CartItem>>({});
@@ -56,14 +69,9 @@ export function CartProvider({ children }: { children: ReactNode }) {
 
   const gateway = useMemo<CartGateway>(
     () => ({
-      async addScannedProduct(product) {
+      async scanBarcode({ storeId, barcode, signal }) {
         if (currentStoreSession.current !== storeSession) {
           throw new CartAddError('The selected store changed. Scan the product again.');
-        }
-
-        const validated = parseProduct(product);
-        if (!validated) {
-          throw new CartAddError('The product details are incomplete or invalid.');
         }
 
         const selectedStoreId = storeSession.storeId;
@@ -71,13 +79,23 @@ export function CartProvider({ children }: { children: ReactNode }) {
           throw new CartAddError('Choose a store before adding products.');
         }
 
-        if (validated.storeId !== selectedStoreId) {
-          throw new CartAddError('This product is unavailable at the selected store.');
+        if (storeId !== selectedStoreId) {
+          throw new CartAddError('The selected store changed. Scan the product again.');
         }
 
-        const key = JSON.stringify([selectedStoreId, validated.id]);
+        const result = await backend.scanProduct({ storeId, barcode, signal });
+        if (result.status === 'not-found') return result;
 
-        // Each accepted scan adds one unit to the existing row for this store and product.
+        const validated = parseProduct(result.product);
+        if (!validated || validated.storeId !== storeId || validated.barcode !== barcode) {
+          throw new ProductLookupError('The store returned incomplete or mismatched product details.', 'bad-response');
+        }
+
+        const key = JSON.stringify([storeId, validated.id]);
+
+        // Each accepted scan adds one unit to the existing row for this store and
+        // product. Keyed by the scan's store, so a reply that arrives after the
+        // customer switched stores still lands in the cart it was added to.
         setItemsByProduct((current) => ({
           ...current,
           [key]: {
@@ -85,9 +103,11 @@ export function CartProvider({ children }: { children: ReactNode }) {
             quantity: (current[key]?.quantity ?? 0) + 1,
           },
         }));
+
+        return { status: 'added', product: validated };
       },
     }),
-    [storeSession],
+    [storeSession, backend],
   );
 
   function changeQuantity(productId: string, change: -1 | 1) {

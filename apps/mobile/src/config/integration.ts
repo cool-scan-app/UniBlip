@@ -3,13 +3,15 @@
  *
  * Optional settings in `apps/mobile/.env.local` (gitignored); restart Expo after changing:
  *   EXPO_PUBLIC_API_URL=http://192.168.1.10:8000/api/v1   backend API base (default: see getApiBaseUrl)
- *   EXPO_PUBLIC_CATALOG_SOURCE=mock   use built-in demo products instead of the backend
+ *   EXPO_PUBLIC_CATALOG_SOURCE=mock   use built-in demo products and a device-only cart instead of the backend
  *   EXPO_PUBLIC_DEV_MOCK_STORE=1      start with a demo store selected (dev builds only)
  */
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 
-import { createApiProductCatalog, createMockProductCatalog, type ProductCatalog } from '@/features/barcode-scanning/product-catalog';
+import { createMockProductCatalog } from '@/features/barcode-scanning/product-catalog';
+import { createLocalCartBackend, createServerCartBackend, type CartBackend } from '@/features/cart/cart-backend';
+import type { SessionClient } from '@/features/session/session-client';
 import type { Store } from '@/features/store-selection/active-store';
 
 const API_PORT = 8000;
@@ -36,8 +38,13 @@ export function getApiBaseUrl(): string {
 /** Real backend catalog by default; demo products only when explicitly requested. */
 export const catalogSource: 'api' | 'mock' = process.env.EXPO_PUBLIC_CATALOG_SOURCE === 'mock' ? 'mock' : 'api';
 
-export function createProductCatalog(): ProductCatalog {
-  return catalogSource === 'api' ? createApiProductCatalog({ baseUrl: getApiBaseUrl() }) : createMockProductCatalog();
+/**
+ * How scans reach the cart: the server cart (one `POST /stores/:storeId/cart/items`
+ * per scan, starting a session on the first scan), or the demo catalog with a
+ * device-only cart.
+ */
+export function createCartBackend(session: SessionClient): CartBackend {
+  return catalogSource === 'api' ? createServerCartBackend({ session }) : createLocalCartBackend(createMockProductCatalog());
 }
 
 const MOCK_STORE: Store = {
