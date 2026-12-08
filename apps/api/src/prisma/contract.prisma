@@ -23,6 +23,7 @@ model StoreAddress {
   city        String
   postalCode  String  @map("postal_code")
 
+  @@unique([street, streetNr, city, postalCode])
   @@map("store_addresses")
 }
 
@@ -34,6 +35,7 @@ model Store {
   latitude    Float
   longitude   Float
 
+  @@unique([name, latitude, longitude])
   @@map("stores")
 }
 

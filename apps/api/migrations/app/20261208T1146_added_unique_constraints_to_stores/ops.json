@@ -1,0 +1,98 @@
+[
+  {
+    "id": "unique.store_addresses.store_addresses_street_street_nr_city_postal_code_key",
+    "label": "Add unique constraint on \"store_addresses\" (street, street_nr, city, postal_code)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "store_addresses_street_street_nr_city_postal_code_key",
+        "table": "store_addresses"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"store_addresses_street_street_nr_city_postal_code_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "store_addresses_street_street_nr_city_postal_code_key",
+          "public",
+          "\"public\".\"store_addresses\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"store_addresses_street_street_nr_city_postal_code_key\" on \"store_addresses\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"store_addresses_street_street_nr_city_postal_code_key\"",
+        "sql": "ALTER TABLE \"public\".\"store_addresses\" ADD CONSTRAINT \"store_addresses_street_street_nr_city_postal_code_key\" UNIQUE (\"street\", \"street_nr\", \"city\", \"postal_code\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"store_addresses_street_street_nr_city_postal_code_key\" exists on (street, street_nr, city, postal_code)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "store_addresses_street_street_nr_city_postal_code_key",
+          "public",
+          "\"public\".\"store_addresses\"",
+          "u",
+          "[\"street\",\"street_nr\",\"city\",\"postal_code\"]"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "unique.stores.stores_name_latitude_longitude_key",
+    "label": "Add unique constraint on \"stores\" (name, latitude, longitude)",
+    "operationClass": "additive",
+    "target": {
+      "id": "postgres",
+      "details": {
+        "schema": "public",
+        "objectType": "unique",
+        "name": "stores_name_latitude_longitude_key",
+        "table": "stores"
+      }
+    },
+    "precheck": [
+      {
+        "description": "ensure constraint \"stores_name_latitude_longitude_key\" does not exist",
+        "sql": "SELECT NOT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3))) AS \"result\"",
+        "params": [
+          "stores_name_latitude_longitude_key",
+          "public",
+          "\"public\".\"stores\""
+        ],
+        "expectation": {
+          "expects": "absent",
+          "object": "constraint \"stores_name_latitude_longitude_key\" on \"stores\""
+        }
+      }
+    ],
+    "execute": [
+      {
+        "description": "add unique constraint \"stores_name_latitude_longitude_key\"",
+        "sql": "ALTER TABLE \"public\".\"stores\" ADD CONSTRAINT \"stores_name_latitude_longitude_key\" UNIQUE (\"name\", \"latitude\", \"longitude\")"
+      }
+    ],
+    "postcheck": [
+      {
+        "description": "verify unique constraint \"stores_name_latitude_longitude_key\" exists on (name, latitude, longitude)",
+        "sql": "SELECT EXISTS (SELECT 1 AS \"one\" FROM \"pg_constraint\" AS \"c\" INNER JOIN \"pg_namespace\" AS \"n\" ON \"n\".\"oid\" = \"c\".\"connamespace\" WHERE (\"c\".\"conname\" = $1 AND \"n\".\"nspname\" = $2 AND \"c\".\"conrelid\" = to_regclass($3) AND \"c\".\"contype\" = $4 AND (SELECT coalesce(jsonb_agg(key_attribute.attname ORDER BY key_column.position), '[]'::jsonb) FROM unnest(\"c\".\"conkey\"::int2[]) WITH ORDINALITY AS key_column(attnum, position) JOIN pg_attribute key_attribute ON key_attribute.attrelid = \"c\".\"conrelid\" AND key_attribute.attnum = key_column.attnum) = ($5)::jsonb)) AS \"result\"",
+        "params": [
+          "stores_name_latitude_longitude_key",
+          "public",
+          "\"public\".\"stores\"",
+          "u",
+          "[\"name\",\"latitude\",\"longitude\"]"
+        ]
+      }
+    ]
+  }
+]
